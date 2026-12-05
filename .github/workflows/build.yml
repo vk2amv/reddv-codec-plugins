@@ -166,6 +166,11 @@ jobs:
             echo "\`*-src.zip\` is the complete corresponding source, including the unaltered upstream codec."
             echo "\`SHA256SUMS\` lists the files' checksums."
           } > notes.md
+          # GitHub turns "~" in asset names into "." (pre-release .debs: 1.0.0~rc1-1). Rename them
+          # the same way first, so SHA256SUMS lists the names people actually download.
+          (cd release/"$PLUGIN"
+           for f in *~*; do [ -e "$f" ] && mv -- "$f" "${f//\~/.}"; done
+           sed -i 's/~/./g' SHA256SUMS)
           flags=()
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           if gh release view "$TAG" >/dev/null 2>&1; then
