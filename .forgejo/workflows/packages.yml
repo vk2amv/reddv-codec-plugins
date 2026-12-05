@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: MIT
+# Harvey Labs APT: build, test and publish both plugins' Debian packages to STAGING.
+# From templates/forgejo/build-and-publish.yml of the publishing tooling (v1.0.0): one static
+# build serves every distribution, so each package is published once to all of them.
+#
+#   push to master             build and test everything, validate the .debs (no publishing)
+#   tag vX.Y.Z, vX.Y.Z-<pre>   the same, then publish the .debs to staging and install them
+#                              from staging on every distribution
+#   manual run (any branch)    as a tag, with a development version (1.0.0+git<time>.<sha>-1)
+# Production is reached only through promote.yml (manual, release key).
+#
+# The Windows installers are built and tested here too (under Wine), so a broken installer is
+# caught on every push. They're published by the GitHub workflow (.github/workflows/build.yml),
+# which runs when this repository's push mirror delivers the tag to GitHub.
+#
+# Needs (HARVEY-LABS-APT-PUBLISHING.md §10, §17):
+#   secrets.PUBLISHING_TOOLS_TOKEN   read-only token for the publishing tooling repository
+#   secrets.PACKAGES_STAGING_KEY     the staging publisher key (reddv-plugin-* packages)
+#
+# Deviations from the template, recorded as the specification asks:
+# - this repository uses SHA-256 object names, so the checkout step creates its repository
+#   with --object-format=sha256 (a SHA-1 repository can't fetch from it: "mismatched
+#   algorithms");
+# - verify-staging removes Ubuntu's dpkg exclusion of /usr/share/doc first. Otherwise
+#   test-install.sh's dpkg --verify fails there for any package shipping a copyright file.
+# Everything else marked "standard" is unchanged. Both are tooling issues to raise upstream.
+name: Packages
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: packages-${{ forgejo.ref }}
+  cancel-in-progress: false
+
+env:
+  # >>> standard: tooling
+  # The publishing tooling, pinned to a release tag AND its commit: a moved
+  # tag is refused. Update both together (HARVEY-LABS-APT-PUBLISHING.md §16).
+  HL_TOOLS_URL: https://forgejo.harvey.id.au/Lindsay/packages.harveylabs.net-publishing-specs.git
+  HL_TOOLS_REF: v1.0.0
+  HL_TOOLS_COMMIT: 0168b84f693cc036ed2cf5cb2787892206fbe302
+  HL_TOOLS: /tmp/hl-publishing
+  # <<< standard
+  # Release tags are v<version> (v1.0.0, v1.1.0-rc1); see ci/version.sh
+  TAG_PREFIX: v
+  # Every supported distribution: the packages are static, with no dependencies, and pass
+  # test-install.sh on all of them (Debian 11 needs only glibc's kernel minimum)
+  PACKAGE_DISTS: bullseye,bookworm,trixie,jammy,noble,resolute
+
+jobs:
+  package:
+    runs-on: docker
+    # The same image, by digest, as the GitHub workflow: the .debs are reproducible, so both
+    # build byte-identical files from the same tag. A new image changes the static binaries:
+    # re-releasing an already published version then needs a new revision (DEB_REV).
+    container:
+      image: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      packages: ${{ steps.publish.outputs.packages }}
+      matrix: ${{ steps.publish.outputs.matrix }}
+    steps:
+      - name: Build tools
+        run: |
+          apt-get -q update
+          apt-get -q install -y --no-install-recommends git ca-certificates openssh-client \
+              build-essential cmake g++-mingw-w64-x86-64-posix python3 zip dpkg-dev nsis wine wine64
+
+      # >>> standard: checkout (with --object-format=sha256, see the header)
+      - name: Check out the revision
+        # Plain git (actions/checkout needs Node, which build images lack).
+        # Tags are fetched: package-version.sh derives versions from them.
+        env:
+          TOKEN: ${{ forgejo.token }}
+          URL: ${{ forgejo.server_url }}/${{ forgejo.repository }}.git
+          SHA: ${{ forgejo.sha }}
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          git remote add origin "$URL"
+          git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          git checkout -q --detach "$SHA"
+          git show --no-patch --format='Building %H: %s'
+
+      - name: Get the publishing tooling
+        env:
+          TOKEN: ${{ secrets.PUBLISHING_TOOLS_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then echo "the PUBLISHING_TOOLS_TOKEN secret is missing" >&2; exit 1; fi
+          git init -q "$HL_TOOLS"
+          git -C "$HL_TOOLS" -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$HL_TOOLS_URL" "refs/tags/$HL_TOOLS_REF"
+          got=$(git -C "$HL_TOOLS" rev-parse 'FETCH_HEAD^{commit}')
+          if [ "$got" != "$HL_TOOLS_COMMIT" ]; then
+            echo "publishing tooling $HL_TOOLS_REF is commit $got, expected $HL_TOOLS_COMMIT: refusing to run it" >&2
+            exit 1
+          fi
+          git -C "$HL_TOOLS" checkout -q FETCH_HEAD
+          "$HL_TOOLS/scripts/publish.sh" --version
+
+      - name: Package version
+        id: version
+        env:
+          REF_TYPE: ${{ forgejo.ref_type }}
+        run: |
+          set -euo pipefail
+          dev=
+          if [ "$REF_TYPE" != tag ]; then dev=--dev; fi
+          "$HL_TOOLS/scripts/package-version.sh" --tag-prefix "$TAG_PREFIX" $dev --print all | tee -a "$GITHUB_OUTPUT"
+      # <<< standard
+
+      # The plugins' version (compiled in, and in the installer names): on a tag, ci/version.sh
+      # checks it against the VERSION file, as on GitHub, and the two Debian versions must agree.
+      # Otherwise the development version's upstream part (1.0.0+git<time>.<sha>).
+      - name: Plugin version
+        id: plugin
+        env:
+          REF: ${{ forgejo.ref }}
+          REF_TYPE: ${{ forgejo.ref_type }}
+          DEB_VERSION: ${{ steps.version.outputs.version }}
+          UPSTREAM: ${{ steps.version.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = tag ]; then
+            out=$(ci/version.sh "$REF")
+            version=$(sed -n 's/^version=//p' <<< "$out")
+            deb_version=$(sed -n 's/^deb_version=//p' <<< "$out")
+            if [ "$deb_version" != "$DEB_VERSION" ]; then
+              echo "ci/version.sh says $deb_version, package-version.sh says $DEB_VERSION" >&2; exit 1
+            fi
+          else
+            version=$UPSTREAM
+          fi
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+
+      # Builds and tests both plugins (Linux protocol and codec tests), then the .debs, the
+      # Windows installers and the source zips, into out/release/. SOURCE_DATE_EPOCH comes from
+      # the commit inside the Makefiles.
+      - name: Build, test and package
+        env:
+          VERSION: ${{ steps.plugin.outputs.version }}
+          DEB_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ci/build.sh
+          mkdir -p dist
+          cp out/release/*.deb dist/
+          ls -l out/release/ dist/
+
+      - name: Windows installer tests (under Wine)
+        run: |
+          set -euo pipefail
+          installer/test-installer.sh imbe-plugin/dist/*-setup.exe g4klx-imbe reddv-imbe.exe
+          installer/test-installer.sh codec2-plugin/dist/*-setup.exe codec2 reddv-codec2.exe
+
+      # >>> standard: validate, test, publish
+      - name: Validate packages
+        run: |
+          set -euo pipefail
+          "$HL_TOOLS/scripts/validate-package.sh" --dists "$PACKAGE_DISTS" --sha256sums dist/SHA256SUMS dist/
+          cat dist/SHA256SUMS
+
+      - name: Install test in the build container
+        run: |
+          set -euo pipefail
+          arch=$(dpkg --print-architecture)
+          debs=$(ls dist/*_"$arch".deb dist/*_all.deb 2>/dev/null || true)
+          if [ -z "$debs" ]; then echo "no $arch or all packages to test here"; exit 0; fi
+          # shellcheck disable=SC2086
+          "$HL_TOOLS/scripts/test-install.sh" --purge $debs
+
+      - name: Publish to staging
+        id: publish
+        if: forgejo.ref_type == 'tag' || forgejo.event_name == 'workflow_dispatch'
+        env:
+          HL_APT_SSH_KEY: ${{ secrets.PACKAGES_STAGING_KEY }}
+        run: |
+          set -euo pipefail
+          "$HL_TOOLS/scripts/publish.sh" publish --channel staging --dists "$PACKAGE_DISTS" dist/
+          # For the verification job: what was published, and where
+          arch=$(dpkg --print-architecture)
+          pkgs=$(for f in dist/*_"$arch".deb dist/*_all.deb; do [ -e "$f" ] && echo "$(dpkg-deb -f "$f" Package)=$(dpkg-deb -f "$f" Version)"; done | sort -u | paste -sd' ')
+          echo "packages=$pkgs" >> "$GITHUB_OUTPUT"
+          echo "matrix=$("$HL_TOOLS/scripts/resolve-targets.sh" json "$PACKAGE_DISTS")" >> "$GITHUB_OUTPUT"
+      # <<< standard
+
+  # >>> standard: verify staging
+  # Installs what was just published, from the staging repository, on a
+  # clean container of every target distribution: upgrade from the current
+  # production version (if any, keeping changed conffiles), then remove and
+  # purge. Services are not started (no systemd in containers).
+  verify-staging:
+    needs: package
+    if: needs.package.outputs.packages != ''
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.package.outputs.matrix) }}
+    container:
+      image: ${{ matrix.image }}
+    timeout-minutes: 20
+    steps:
+      - name: Get git (archive mirror for end-of-life releases)
+        run: |
+          set -eu
+          . /etc/os-release
+          if [ "$VERSION_CODENAME" = bullseye ]; then
+            printf 'deb http://archive.debian.org/debian %s main\ndeb http://archive.debian.org/debian-security %s-security main\n' bullseye bullseye > /etc/apt/sources.list
+          fi
+          apt-get -q update
+          apt-get -q install -y --no-install-recommends git ca-certificates
+      # (Deviation, see the header.) Ubuntu images tell dpkg to skip /usr/share/doc, so
+      # test-install.sh's dpkg --verify reports the packages' copyright files as missing.
+      - name: Let dpkg install documentation (Ubuntu images skip it)
+        run: rm -f /etc/dpkg/dpkg.cfg.d/excludes
+      - name: Get the publishing tooling
+        env:
+          TOKEN: ${{ secrets.PUBLISHING_TOOLS_TOKEN }}
+        run: |
+          set -eu
+          git init -q "$HL_TOOLS"
+          git -C "$HL_TOOLS" -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$HL_TOOLS_URL" "refs/tags/$HL_TOOLS_REF"
+          test "$(git -C "$HL_TOOLS" rev-parse 'FETCH_HEAD^{commit}')" = "$HL_TOOLS_COMMIT"
+          git -C "$HL_TOOLS" checkout -q FETCH_HEAD
+      - name: Install from ${{ matrix.dist }}-staging
+        env:
+          PACKAGES: ${{ needs.package.outputs.packages }}
+        run: |
+          set -eu
+          # shellcheck disable=SC2086
+          "$HL_TOOLS/scripts/test-install.sh" --repo --upgrade-from production --purge $PACKAGES
+  # <<< standard

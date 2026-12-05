@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+# Harvey Labs APT: promote a release of both plugins from staging to PRODUCTION.
+# From templates/forgejo/promote.yml of the publishing tooling (v1.0.0).
+#
+# Run manually (Actions > Promote to production > Run workflow) after the release's staging
+# packages have been tested. The exact staging files are copied to production: nothing is
+# rebuilt or re-uploaded. Leave dry run on first and check the plan.
+#
+# Needs (HARVEY-LABS-APT-PUBLISHING.md §10, §17):
+#   secrets.PUBLISHING_TOOLS_TOKEN   read-only token for the publishing tooling repository
+#   secrets.PACKAGES_RELEASE_KEY     the release publisher key (publish + promote, production).
+#                                    Used only here.
+# Anyone who can run workflows in this repository can run this one: keep write access to the
+# repository to the people allowed to release.
+name: Promote to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag to promote (e.g. v1.0.0 or v1.1.0-rc2)'
+        required: true
+      revision:
+        description: 'Debian revision that was published'
+        required: true
+        default: '1'
+      dists:
+        description: 'Distributions (comma separated, or "all")'
+        required: true
+        default: 'bullseye,bookworm,trixie,jammy,noble,resolute'
+      dry_run:
+        description: 'Dry run: check and show the plan only'
+        type: boolean
+        default: true
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+env:
+  # >>> standard: tooling
+  # The publishing tooling, pinned to a release tag AND its commit: a moved
+  # tag is refused. Update both together (HARVEY-LABS-APT-PUBLISHING.md §16).
+  HL_TOOLS_URL: https://forgejo.harvey.id.au/Lindsay/packages.harveylabs.net-publishing-specs.git
+  HL_TOOLS_REF: v1.0.0
+  HL_TOOLS_COMMIT: 0168b84f693cc036ed2cf5cb2787892206fbe302
+  HL_TOOLS: /tmp/hl-publishing
+  # <<< standard
+  TAG_PREFIX: v
+  PACKAGES: reddv-plugin-imbe reddv-plugin-codec2
+  # The packages are one build for every distribution (no ~deb13 suffixes)
+  PER_DISTRIBUTION: "no"
+
+jobs:
+  promote:
+    runs-on: docker
+    container:
+      image: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    timeout-minutes: 30
+    steps:
+      # >>> standard: promote
+      - name: Tools
+        run: |
+          apt-get -q update
+          apt-get -q install -y --no-install-recommends git ca-certificates openssh-client
+      - name: Get the publishing tooling
+        env:
+          TOKEN: ${{ secrets.PUBLISHING_TOOLS_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then echo "the PUBLISHING_TOOLS_TOKEN secret is missing" >&2; exit 1; fi
+          git init -q "$HL_TOOLS"
+          git -C "$HL_TOOLS" -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$HL_TOOLS_URL" "refs/tags/$HL_TOOLS_REF"
+          got=$(git -C "$HL_TOOLS" rev-parse 'FETCH_HEAD^{commit}')
+          if [ "$got" != "$HL_TOOLS_COMMIT" ]; then
+            echo "publishing tooling $HL_TOOLS_REF is commit $got, expected $HL_TOOLS_COMMIT: refusing to run it" >&2
+            exit 1
+          fi
+          git -C "$HL_TOOLS" checkout -q FETCH_HEAD
+      - name: Promote
+        # The inputs are passed as environment variables, never written into
+        # the script, and the tooling validates them
+        env:
+          HL_APT_SSH_KEY: ${{ secrets.PACKAGES_RELEASE_KEY }}
+          VERSION: ${{ inputs.version }}
+          REVISION: ${{ inputs.revision }}
+          DISTS: ${{ inputs.dists }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=(--version "$VERSION" --tag-prefix "$TAG_PREFIX" --revision "$REVISION" --dists "$DISTS")
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          if [ "$PER_DISTRIBUTION" = yes ]; then args+=(--per-distribution); fi
+          read -r -a pkgs <<< "$PACKAGES"
+          "$HL_TOOLS/scripts/promote-release.sh" "${args[@]}" "${pkgs[@]}"
+      # <<< standard

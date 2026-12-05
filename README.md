@@ -49,7 +49,7 @@ results.
 | `imbe-plugin/` | the IMBE plugin: source, tests, Makefile, Debian packaging, licence |
 | `codec2-plugin/` | the Codec2 plugin: source, tests, Makefile, Debian packaging, licence |
 | `installer/` | the Windows installer script (NSIS) shared by both plugins, and its test |
-| `ci/`, `.github/workflows/` | CI: what a tag releases (`ci/version.sh`), the build (`ci/build.sh`), the GitHub workflow |
+| `ci/`, `.github/workflows/`, `.forgejo/workflows/` | CI: what a tag releases (`ci/version.sh`), the build (`ci/build.sh`), the GitHub and Forgejo workflows |
 | `vendor/` | unaltered copies of the upstream IMBE vocoder and Codec2 repositories (see [vendor/README.md](vendor/README.md)) |
 | `PLUGIN-PROTOCOL.md` | RedDV's plugin protocol, version 1 (a copy of the specification in the RedDV repository) |
 
@@ -104,10 +104,21 @@ To make a release:
 1. Set the new version in `VERSION` and commit.
 2. Tag that commit, e.g. `git tag v1.1.0`, and push the tag: `git push origin v1.1.0`.
 
-CI then builds both plugins, tests them on Linux and on Windows (including the installers), and
-publishes the GitHub Release. A tag that doesn't match `VERSION` fails the build. GitHub runs
-nothing for ordinary pushes; to test a branch there without releasing, start the *Build*
-workflow by hand (Actions → Build → Run workflow).
+A tag that doesn't match `VERSION` fails the build. Development happens on a private Forgejo,
+which mirrors every push to this GitHub repository, and both run CI from the same build script
+(`ci/build.sh`), in the same Debian 13 image:
+
+- **Forgejo** (`.forgejo/workflows/packages.yml`) builds and tests everything on every push to
+  `master`, including the Windows installers under Wine. On a tag it publishes the `.deb` files
+  to the staging channel of the [Harvey Labs APT repository](https://packages.harveylabs.net)
+  and test-installs them from there on every supported Debian and Ubuntu release. They reach
+  the production channel only by a manual promotion (`promote.yml`).
+- **GitHub** (`.github/workflows/build.yml`) runs only for tags: it builds, tests on Linux and
+  natively on Windows (including the installers), and publishes the GitHub Release. To test a
+  branch there without releasing, start the *Build* workflow by hand (Actions → Build → Run
+  workflow).
+
+The builds are reproducible, so both produce byte-identical `.deb` files from the same tag.
 
 ## Licences
 
@@ -131,7 +142,5 @@ plugin's licence does not extend to RedDV (PLUGIN-PROTOCOL.md §9).
 - Both plugins work with RedDV and pass their test suites on Linux, and on Windows under Wine.
 - The Windows installers follow RedDV's plugin-installer rules and pass their install, upgrade,
   in-use and uninstall tests.
-- Planned:
-  - Forgejo CI publishing the `.deb` files to an APT repository;
-  - code signing of the Windows files. Until then, Windows warns that the files come from an
-    unknown publisher.
+- Planned: code signing of the Windows files. Until then, Windows warns that the files come
+  from an unknown publisher.

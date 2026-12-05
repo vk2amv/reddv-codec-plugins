@@ -6,7 +6,8 @@
 #   manual run           build and test on the chosen branch or tag (Actions > Build); a manual
 #                        run on a version tag also publishes, as the tag push would have
 #
-# Ordinary pushes and pull requests don't run anything here; day-to-day CI is on Forgejo.
+# Ordinary pushes and pull requests do not run anything here: day-to-day CI is on Forgejo
+# (.forgejo/workflows/packages.yml), which also mirrors every push here.
 # Both plugins share one version, the VERSION file; the tag's X.Y.Z must match it
 # (ci/version.sh checks). The release notes name the upstream codec versions (vendor/README.md).
 #
