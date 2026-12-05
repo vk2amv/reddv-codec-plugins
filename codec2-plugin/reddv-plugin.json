@@ -1,0 +1,8 @@
+{
+  "manifest": 1,
+  "id": "codec2",
+  "name": "Codec2 (David Rowe)",
+  "exec": "reddv-codec2.exe",
+  "exec_linux": "reddv-codec2",
+  "args": []
+}

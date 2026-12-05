@@ -1,0 +1,15 @@
+Package: @PACKAGE@
+Version: @VERSION@
+Architecture: amd64
+Maintainer: @MAINTAINER@
+Installed-Size: @SIZE@
+Enhances: reddv
+Section: hamradio
+Priority: optional
+Homepage: @HOMEPAGE@
+Description: Codec2 vocoder plugin for RedDV (M17 voice)
+ Gives RedDV the codec2-3200 and codec2-1600 modes used by M17, with
+ David Rowe's libcodec2 1.2.0. It is installed for every user of the PC in
+ /opt/reddv/plugins/codec2, where RedDV finds it when it starts.
+ .
+ The program is statically linked and has no run-time dependencies.

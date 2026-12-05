@@ -1,0 +1,8 @@
+{
+  "manifest": 1,
+  "id": "g4klx-imbe",
+  "name": "IMBE vocoder (G4KLX)",
+  "exec": "reddv-imbe.exe",
+  "exec_linux": "reddv-imbe",
+  "args": []
+}

@@ -1,0 +1,117 @@
+# RedDV open-source vocoder plugins
+
+Vocoder plugins for [RedDV](https://reddv.harveylabs.net), the amateur radio digital voice application,
+built on open-source codecs. Each plugin is a small stand-alone program that RedDV starts and
+talks to over stdin/stdout, as described in [PLUGIN-PROTOCOL.md](PLUGIN-PROTOCOL.md). They
+give RedDV modes that need no vocoder hardware.
+
+| Plugin | Gives RedDV | Codecs | Based on | Licence |
+| --- | --- | --- | --- | --- |
+| [`imbe-plugin/`](imbe-plugin/README.md) (id `g4klx-imbe`) | P25 Phase 1 voice | `imbe-p25` | Jonathan Naylor G4KLX's [IMBE vocoder](https://github.com/g4klx/imbe_vocoder) | GPL-3.0-or-later |
+| [`codec2-plugin/`](codec2-plugin/README.md) (id `codec2`) | M17 voice | `codec2-3200`, `codec2-1600` | David Rowe VK5DGR's [Codec2](https://github.com/drowe67/codec2) 1.2.0 | LGPL-2.1 |
+
+The two plugins are separate programs with separate licences, versions and releases. They
+share this repository only for convenience.
+
+## Installing
+
+Each plugin goes in its own folder, named after its id, inside RedDV's `plugins` folder.
+RedDV picks it up when it starts.
+
+**Windows.** Unpack the plugin's release zip into the `plugins` folder of the RedDV install,
+normally `C:\Program Files\RedDV\plugins\` (administrator rights needed). That makes it
+available to every user. To install a plugin for yourself only, use
+`%LOCALAPPDATA%\RedDV\plugins\` instead. Close RedDV first when replacing a plugin, because
+Windows locks a running plugin. Installers are planned (see *Status*).
+
+**Debian and Ubuntu.** Install the plugin's `.deb`, which puts it in `/opt/reddv/plugins/<id>/`
+for every user:
+
+```
+sudo apt install ./reddv-plugin-imbe_<version>-1_amd64.deb
+sudo apt install ./reddv-plugin-codec2_<version>-1_amd64.deb
+```
+
+The programs are statically linked, so the same package works on every current Debian and
+Ubuntu release, with no dependencies.
+
+Each plugin's README has the details: frame formats, how erased frames are handled, and test
+results.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `imbe-plugin/` | the IMBE plugin: source, tests, Makefile, licence |
+| `codec2-plugin/` | the Codec2 plugin: source, tests, Makefile, Debian packaging, licence |
+| `vendor/` | unaltered copies of the upstream IMBE vocoder and Codec2 repositories (see [vendor/README.md](vendor/README.md)) |
+| `PLUGIN-PROTOCOL.md` | RedDV's plugin protocol, version 1 (a copy of the specification in the RedDV repository) |
+
+The upstream code is included in full rather than fetched at build time, so the plugins can be
+rebuilt even if an upstream repository goes away. It is never edited. Where a plugin needs
+different behaviour, it does that in its own code.
+
+## Building
+
+Builds run on Linux. Windows executables are cross-compiled with MinGW-w64 and statically
+linked, so they need no runtime on the Windows PC. On Debian 13:
+
+```
+sudo apt install build-essential cmake g++-mingw-w64-x86-64-posix python3 zip dpkg-dev
+sudo apt install wine          # only for make test-windows
+```
+
+```
+make                 # Linux and Windows builds of both plugins
+make test            # protocol and codec tests of both Linux builds
+make test-windows    # the same tests of both Windows builds, under wine
+make zip             # each plugin's release zip and complete-source zip, in <plugin>/dist/
+make deb             # each plugin's Debian package, in <plugin>/dist/
+make clean
+```
+
+Or build one plugin with `make -C imbe-plugin ...` or `make -C codec2-plugin ...`.
+
+The Debian packages are reproducible: the same commit gives byte-identical `.deb` files
+wherever it is built. Their file times come from the last commit (`SOURCE_DATE_EPOCH`).
+
+## Versions and releases
+
+Each plugin has its own version and is released on its own, by a git tag with the plugin's
+prefix:
+
+| Plugin | Tag | Package | Current version |
+| --- | --- | --- | --- |
+| IMBE | `imbe-vX.Y.Z` (pre-releases `imbe-vX.Y.Z-rc1`) | `reddv-plugin-imbe` | 1.0.1 |
+| Codec2 | `codec2-vX.Y.Z` (pre-releases `codec2-vX.Y.Z-rc1`) | `reddv-plugin-codec2` | 1.0.0 |
+
+The plugin versions are independent of the upstream library versions (G4KLX's IMBE vocoder has
+no releases). The upstream version each build uses is recorded in `vendor/README.md`, and the
+Codec2 plugin also reports it to RedDV. A tag `codec2-v1.0.0` gives the Debian version
+`1.0.0-1`. Each plugin's Makefile carries the current version as its `VERSION` default; CI
+sets it from the tag.
+
+## Licences
+
+Each plugin is licensed separately, the same as the library it contains. See its `LICENSE`
+file:
+
+- the IMBE plugin is GPL-3.0-or-later;
+- the Codec2 plugin is LGPL-2.1. Its own code is LGPL-2.1-or-later, and libcodec2 is
+  LGPL-2.1.
+
+The vendored upstream code keeps its own licence files in `vendor/`. Each release includes a
+complete-source zip for the plugin, with the upstream code it was built from.
+
+RedDV runs a plugin as a separate program and exchanges audio with it over pipes, so a
+plugin's licence does not extend to RedDV (PLUGIN-PROTOCOL.md §9).
+
+## Status
+
+- Both plugins work with RedDV and pass their test suites on Linux, and on Windows under Wine.
+- Planned:
+  - Windows installers;
+  - CI builds on Forgejo and GitHub, with the `.deb` files published to an APT repository;
+  - code signing of the Windows files.
+
+  Until signing is in place, Windows warns that the files come from an unknown publisher.

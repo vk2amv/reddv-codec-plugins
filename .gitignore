@@ -1,0 +1,12 @@
+# Build output (make clean removes these)
+build/
+dist/
+
+# Python and editor clutter
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

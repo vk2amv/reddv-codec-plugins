@@ -1,0 +1,25 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: RedDV IMBE plugin
+Source: @SOURCE_URL@
+
+Files: *
+Copyright: 2026 the RedDV IMBE plugin contributors
+License: GPL-3+
+
+Files: imbe_vocoder (statically linked into reddv-imbe)
+Copyright: 2009 Pavel Yazev
+           Jonathan Naylor G4KLX and the imbe_vocoder contributors (see AUTHORS-imbe_vocoder)
+License: GPL-3+
+Comment: Upstream is https://github.com/g4klx/imbe_vocoder, included unaltered
+ in the plugin's source.
+
+License: GPL-3+
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation; either version 3, or (at your option) any later
+ version. The full text of version 3 is in
+ /usr/share/common-licenses/GPL-3.
+ .
+ The complete corresponding source of this build is
+ g4klx-imbe-@VERSION@-src.zip, published with each release, and the
+ repository at @SOURCE_URL@.

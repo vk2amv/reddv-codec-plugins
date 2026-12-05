@@ -1,0 +1,16 @@
+Package: @PACKAGE@
+Version: @VERSION@
+Architecture: amd64
+Maintainer: @MAINTAINER@
+Installed-Size: @SIZE@
+Enhances: reddv
+Section: hamradio
+Priority: optional
+Homepage: @HOMEPAGE@
+Description: IMBE vocoder plugin for RedDV (P25 voice)
+ Gives RedDV P25 Phase 1 voice (the imbe-p25 codec) without vocoder
+ hardware, with Jonathan Naylor G4KLX's fixed-point IMBE vocoder. It is
+ installed for every user of the PC in /opt/reddv/plugins/g4klx-imbe, where
+ RedDV finds it when it starts.
+ .
+ The program is statically linked and has no run-time dependencies.

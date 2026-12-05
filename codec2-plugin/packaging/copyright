@@ -1,0 +1,27 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: RedDV Codec2 plugin
+Source: @SOURCE_URL@
+
+Files: *
+Copyright: 2026 the RedDV Codec2 plugin contributors
+License: LGPL-2.1+
+
+Files: libcodec2 (statically linked into reddv-codec2)
+Copyright: David Rowe and the Codec2 contributors
+License: LGPL-2.1
+
+License: LGPL-2.1+
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Lesser General Public License as published by the
+ Free Software Foundation; either version 2.1 of the License, or (at your
+ option) any later version. The full text of version 2.1 is in
+ /usr/share/common-licenses/LGPL-2.1.
+
+License: LGPL-2.1
+ The full text of the GNU Lesser General Public License version 2.1 is in
+ /usr/share/common-licenses/LGPL-2.1.
+ .
+ libcodec2 is linked statically. To meet section 6 of the licence, the
+ complete corresponding source of the plugin and of libcodec2, with the build
+ files needed to change libcodec2 and relink, is codec2-@VERSION@-src.zip,
+ published with each release.

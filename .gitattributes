@@ -1,0 +1,7 @@
+# Vendored upstream code is stored byte for byte: no line-ending conversion.
+vendor/** -text linguist-vendored
+
+# Test and build scripts must keep LF endings for Linux runners.
+*.sh   text eol=lf
+*.py   text eol=lf
+Makefile text eol=lf
