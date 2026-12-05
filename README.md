@@ -18,11 +18,19 @@ share this repository only for convenience.
 Each plugin goes in its own folder, named after its id, inside RedDV's `plugins` folder.
 RedDV picks it up when it starts.
 
-**Windows.** Unpack the plugin's release zip into the `plugins` folder of the RedDV install,
-normally `C:\Program Files\RedDV\plugins\` (administrator rights needed). That makes it
-available to every user. To install a plugin for yourself only, use
-`%LOCALAPPDATA%\RedDV\plugins\` instead. Close RedDV first when replacing a plugin, because
-Windows locks a running plugin. Installers are planned (see *Status*).
+Downloads are on the [Releases](https://github.com/vk2amv/reddv-codec-plugins/releases) page,
+one release per plugin version.
+
+**Windows.** Run the plugin's installer, `reddv-plugin-<name>-<version>-setup.exe`. It finds
+RedDV, installs the plugin into RedDV's `plugins` folder for every user of the PC, and adds it
+to *Apps & features* so you can uninstall it there. Close RedDV first, and start it again
+afterwards. Upgrading is the same: run the newer installer. The installers aren't code-signed
+yet, so Windows SmartScreen may warn about an unknown publisher; choose *More info*, then
+*Run anyway*.
+
+To install by hand instead, unpack the plugin's release zip into the `plugins` folder of the
+RedDV install, normally `C:\Program Files\RedDV\plugins\` (administrator rights needed), or
+into `%LOCALAPPDATA%\RedDV\plugins\` for yourself only.
 
 **Debian and Ubuntu.** Install the plugin's `.deb`, which puts it in `/opt/reddv/plugins/<id>/`
 for every user:
@@ -42,8 +50,10 @@ results.
 
 | Path | Contents |
 | --- | --- |
-| `imbe-plugin/` | the IMBE plugin: source, tests, Makefile, licence |
+| `imbe-plugin/` | the IMBE plugin: source, tests, Makefile, Debian packaging, licence |
 | `codec2-plugin/` | the Codec2 plugin: source, tests, Makefile, Debian packaging, licence |
+| `installer/` | the Windows installer script (NSIS) shared by both plugins, and its test |
+| `ci/`, `.github/workflows/` | CI: what a tag releases (`ci/version.sh`), the build (`ci/build.sh`), the GitHub workflow |
 | `vendor/` | unaltered copies of the upstream IMBE vocoder and Codec2 repositories (see [vendor/README.md](vendor/README.md)) |
 | `PLUGIN-PROTOCOL.md` | RedDV's plugin protocol, version 1 (a copy of the specification in the RedDV repository) |
 
@@ -57,8 +67,8 @@ Builds run on Linux. Windows executables are cross-compiled with MinGW-w64 and s
 linked, so they need no runtime on the Windows PC. On Debian 13:
 
 ```
-sudo apt install build-essential cmake g++-mingw-w64-x86-64-posix python3 zip dpkg-dev
-sudo apt install wine          # only for make test-windows
+sudo apt install build-essential cmake g++-mingw-w64-x86-64-posix python3 zip dpkg-dev nsis
+sudo apt install wine          # only for make test-windows and make test-installer
 ```
 
 ```
@@ -67,6 +77,8 @@ make test            # protocol and codec tests of both Linux builds
 make test-windows    # the same tests of both Windows builds, under wine
 make zip             # each plugin's release zip and complete-source zip, in <plugin>/dist/
 make deb             # each plugin's Debian package, in <plugin>/dist/
+make installer       # each plugin's Windows installer, in <plugin>/dist/
+make test-installer  # install, upgrade, in-use and uninstall tests of both installers, under wine
 make clean
 ```
 
@@ -88,8 +100,18 @@ prefix:
 The plugin versions are independent of the upstream library versions (G4KLX's IMBE vocoder has
 no releases). The upstream version each build uses is recorded in `vendor/README.md`, and the
 Codec2 plugin also reports it to RedDV. A tag `codec2-v1.0.0` gives the Debian version
-`1.0.0-1`. Each plugin's Makefile carries the current version as its `VERSION` default; CI
-sets it from the tag.
+`1.0.0-1`; `codec2-v1.1.0-rc1` gives `1.1.0~rc1-1`, which upgrades to the final `1.1.0-1`.
+
+To release a plugin:
+
+1. Set the new version as `VERSION` in the plugin's Makefile and in the table above, and commit.
+2. Tag that commit, e.g. `git tag codec2-v1.1.0`, and push the tag.
+
+CI then builds and tests that plugin, on Linux and on Windows, and publishes a GitHub Release
+with the Windows installer, the Windows zip, the `.deb`, the complete-source zip and
+`SHA256SUMS`. A tag whose version doesn't match the Makefile's `VERSION` fails the build.
+GitHub runs nothing for ordinary pushes. To test a branch there without releasing, start the
+*Build* workflow by hand (Actions → Build → Run workflow).
 
 ## Licences
 
@@ -109,9 +131,9 @@ plugin's licence does not extend to RedDV (PLUGIN-PROTOCOL.md §9).
 ## Status
 
 - Both plugins work with RedDV and pass their test suites on Linux, and on Windows under Wine.
+- The Windows installers follow RedDV's plugin-installer rules and pass their install, upgrade,
+  in-use and uninstall tests.
 - Planned:
-  - Windows installers;
-  - CI builds on Forgejo and GitHub, with the `.deb` files published to an APT repository;
-  - code signing of the Windows files.
-
-  Until signing is in place, Windows warns that the files come from an unknown publisher.
+  - Forgejo CI publishing the `.deb` files to an APT repository;
+  - code signing of the Windows files. Until then, Windows warns that the files come from an
+    unknown publisher.

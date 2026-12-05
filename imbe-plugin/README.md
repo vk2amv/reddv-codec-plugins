@@ -14,7 +14,12 @@ fixed-point IMBE vocoder (<https://github.com/g4klx/imbe_vocoder>, originally by
 
 ## Installing
 
-On Windows, unpack `g4klx-imbe-<version>.zip` into the `plugins` folder of the RedDV install
+On Windows, run `reddv-plugin-imbe-<version>-setup.exe`. It finds RedDV, installs the
+plugin for every user of the PC, and adds it to *Apps & features* for uninstalling. Close RedDV
+first and start it again afterwards. See `../installer/reddv-plugin.nsi` for exactly what it
+does.
+
+To install by hand instead, unpack `g4klx-imbe-<version>.zip` into the `plugins` folder of the RedDV install
 (administrator rights needed), so that you have
 
 ```
@@ -106,6 +111,8 @@ make test            # packing test + protocol checks on the Linux build
 make test-windows    # protocol checks on the Windows build under wine
 make zip             # dist/g4klx-imbe-<ver>.zip and dist/g4klx-imbe-<ver>-src.zip
 make deb             # dist/reddv-plugin-imbe_<ver>-1_amd64.deb (Linux, needs dpkg-deb)
+make installer       # dist/reddv-plugin-imbe-<ver>-setup.exe (needs makensis)
+make test-installer  # install/upgrade/uninstall tests of the installer, under wine
 ```
 
 `VERSION`, `VENDOR` and `SOURCE_URL` can be set on the `make` command line. They feed the

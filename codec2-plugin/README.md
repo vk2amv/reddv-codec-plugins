@@ -19,7 +19,12 @@ PLUGIN-PROTOCOL.md §5 still lists both ids as *reserved for future modes*.
 
 ## Installing
 
-On Windows, unpack `codec2-<version>.zip` into the `plugins` folder of the RedDV install
+On Windows, run `reddv-plugin-codec2-<version>-setup.exe`. It finds RedDV, installs the
+plugin for every user of the PC, and adds it to *Apps & features* for uninstalling. Close RedDV
+first and start it again afterwards. See `../installer/reddv-plugin.nsi` for exactly what it
+does.
+
+To install by hand instead, unpack `codec2-<version>.zip` into the `plugins` folder of the RedDV install
 (administrator rights needed), so that you have
 
 ```
@@ -110,6 +115,8 @@ make test            # protocol checks + bit-exact comparison with c2enc/c2dec (
 make test-windows    # the same for the Windows build, under wine
 make zip             # dist/codec2-<ver>.zip and dist/codec2-<ver>-src.zip
 make deb             # dist/reddv-plugin-codec2_<ver>-1_amd64.deb (Linux, needs dpkg-deb)
+make installer       # dist/reddv-plugin-codec2-<ver>-setup.exe (needs makensis)
+make test-installer  # install/upgrade/uninstall tests of the installer, under wine
 ```
 
 `VERSION`, `VENDOR` and `SOURCE_URL` can be set on the `make` command line. They feed the

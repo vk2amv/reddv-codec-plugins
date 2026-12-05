@@ -10,6 +10,7 @@
 #                   and dist/g4klx-imbe-<version>-src.zip, the complete corresponding source
 #   make deb        dist/reddv-plugin-imbe_<deb version>_amd64.deb, which installs the
 #                   Linux build in /opt/reddv/plugins/g4klx-imbe for every user of the PC
+#   make installer  dist/reddv-plugin-imbe-<version>-setup.exe, the Windows installer (needs makensis)
 #
 # Releases are tagged imbe-vX.Y.Z. CI sets VERSION (and DEB_VERSION) from the tag.
 
@@ -40,7 +41,7 @@ CXX_WINDOWS ?= x86_64-w64-mingw32-g++-posix
 BUILD := build
 DIST  := dist/g4klx-imbe
 
-.PHONY: all linux windows dist test test-windows zip deb clean FORCE
+.PHONY: all linux windows dist test test-windows zip deb installer test-installer clean FORCE
 
 # Rebuild the executables when VERSION, VENDOR or SOURCE_URL change: they are compiled in.
 STAMP := $(BUILD)/build-settings
@@ -85,7 +86,7 @@ zip: dist
 	rm -f dist/g4klx-imbe-$(VERSION)-src.zip
 	cd .. && zip -qr imbe-plugin/dist/g4klx-imbe-$(VERSION)-src.zip README.md PLUGIN-PROTOCOL.md \
 	    imbe-plugin/Makefile imbe-plugin/README.md imbe-plugin/LICENSE imbe-plugin/reddv-plugin.json \
-	    imbe-plugin/src imbe-plugin/tests imbe-plugin/packaging vendor/README.md vendor/imbe_vocoder
+	    imbe-plugin/src imbe-plugin/tests imbe-plugin/packaging installer vendor/README.md vendor/imbe_vocoder
 
 # Debian package, one build for every distribution (the binary is static). RedDV's own package
 # installs to /opt/reddv and looks for plugins for every user in the plugins folder beside the
@@ -111,6 +112,28 @@ deb: linux
 	    packaging/control > $(DEB_ROOT)/DEBIAN/control
 	@mkdir -p dist
 	dpkg-deb --root-owner-group -Zxz --build $(DEB_ROOT) $(DEB_FILE)
+
+# Windows installer (NSIS), from the shared script in ../installer. Installs into RedDV's
+# plugins folder for every user; see ../installer/reddv-plugin.nsi.
+INST_NAME  := reddv-plugin-imbe
+INST_STAGE := build/installer/g4klx-imbe
+INST_FILE  := dist/$(INST_NAME)-$(VERSION)-setup.exe
+VERSION_NUM = $(shell v=$$(echo '$(VERSION)' | sed 's/[^0-9.].*//'); echo "$$v.0.0.0" | cut -d. -f1-4)
+
+installer: windows
+	rm -rf build/installer
+	install -d $(INST_STAGE)
+	install -m 644 $(BUILD)/windows/reddv-imbe.exe reddv-plugin.json README.md $(INST_STAGE)/
+	install -m 644 LICENSE $(INST_STAGE)/LICENSE.txt
+	install -m 644 ../vendor/imbe_vocoder/AUTHORS $(INST_STAGE)/AUTHORS-imbe_vocoder.txt
+	@mkdir -p dist
+	makensis -V2 -NOCD -INPUTCHARSET UTF8 \
+	    -DPLUGIN_ID=g4klx-imbe -DPLUGIN_NAME="RedDV IMBE plugin" -DPLUGIN_EXE=reddv-imbe.exe \
+	    -DVERSION=$(VERSION) -DVERSION_NUM=$(VERSION_NUM) -DPUBLISHER="$(VENDOR)" -DURL=$(SOURCE_URL) \
+	    -DSTAGE=$(INST_STAGE) -DLICENSE_FILE=LICENSE -DOUTFILE=$(INST_FILE) ../installer/reddv-plugin.nsi
+
+test-installer: installer
+	../installer/test-installer.sh $(INST_FILE) g4klx-imbe reddv-imbe.exe
 
 clean:
 	rm -rf $(BUILD) dist

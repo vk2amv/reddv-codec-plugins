@@ -1,0 +1,176 @@
+# Builds, tests and publishes a plugin when its release tag is pushed.
+#
+#   tag imbe-vX.Y.Z[-pre]           the IMBE plugin: build, test, publish a release
+#   tag codec2-vX.Y.Z[-pre]         the Codec2 plugin: build, test, publish a release
+#   manual run (Actions > Build)    both plugins on the chosen branch: build and test, no release
+#
+# Ordinary pushes and pull requests don't run anything here; day-to-day CI is on Forgejo.
+#
+# A release tag's X.Y.Z must match VERSION in the plugin's Makefile (ci/version.sh checks).
+# Tags with a suffix (imbe-v1.1.0-rc1) become pre-releases.
+#
+# The build runs in a Debian 13 image pinned by digest, with the same steps as the Forgejo
+# workflow, so the .deb matches the one in the Harvey Labs APT repository. Changing the image
+# changes the build output: re-releasing an already published version then needs a new
+# packaging revision (DEB_REV).
+#
+# Needs no secrets: the release job uses the run's own GITHUB_TOKEN (contents: write).
+# Actions are pinned to full commit SHAs (the comment gives the version).
+
+name: Build
+
+on:
+  push:
+    tags: ['imbe-v*', 'codec2-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    name: Build and test (Linux)
+    runs-on: ubuntu-24.04
+    container: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      plugins: ${{ steps.what.outputs.plugins }}
+      release: ${{ steps.what.outputs.release }}
+      tag: ${{ steps.what.outputs.tag }}
+      version: ${{ steps.what.outputs.version }}
+      prerelease: ${{ steps.what.outputs.prerelease }}
+    steps:
+      # git first: without it, checkout falls back to a tarball with no history, and the
+      # builds take their timestamps from the last commit.
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git build-essential cmake \
+              g++-mingw-w64-x86-64-posix python3 zip dpkg-dev nsis
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Trust the checkout (the container runs as another user)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: What to build
+        id: what
+        run: ci/version.sh "$GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Build, test and package
+        env:
+          PLUGINS: ${{ steps.what.outputs.plugins }}
+          VERSION: ${{ steps.what.outputs.version }}
+          DEB_VERSION: ${{ steps.what.outputs.deb_version }}
+        run: ci/build.sh $PLUGINS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release
+          path: out/release/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: windows-test
+          path: out/windows-test/
+          if-no-files-found: error
+
+  test-windows:
+    name: Test on Windows
+    needs: build
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # The executables, installers and Codec2 reference tools from the build job, unpacked
+      # into the same places in the repository.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: windows-test
+          path: .
+
+      - name: Protocol and codec tests (native Windows)
+        env:
+          PLUGINS: ${{ needs.build.outputs.plugins }}
+        run: |
+          for p in $PLUGINS; do
+            case $p in
+              imbe-plugin)
+                python imbe-plugin/tests/check_plugin.py --exe imbe-plugin/build/windows/reddv-imbe.exe ;;
+              codec2-plugin)
+                python codec2-plugin/tests/check_plugin.py --exe codec2-plugin/build/windows/reddv-codec2.exe
+                python codec2-plugin/tests/check_reference.py --exe codec2-plugin/build/windows/reddv-codec2.exe \
+                    --codec2 vendor/codec2 --build codec2-plugin/build/codec2-windows ;;
+            esac
+          done
+
+      - name: Installer tests (install, upgrade, in use, uninstall)
+        env:
+          PLUGINS: ${{ needs.build.outputs.plugins }}
+        run: |
+          for p in $PLUGINS; do
+            case $p in
+              imbe-plugin)   installer/test-installer.sh imbe-plugin/dist/*-setup.exe g4klx-imbe reddv-imbe.exe ;;
+              codec2-plugin) installer/test-installer.sh codec2-plugin/dist/*-setup.exe codec2 reddv-codec2.exe ;;
+            esac
+          done
+
+  release:
+    name: Publish the release
+    if: needs.build.outputs.release == 'true'
+    needs: [build, test-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Create or update the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PLUGIN: ${{ needs.build.outputs.plugins }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          case "$PLUGIN" in
+            imbe-plugin)   title="IMBE plugin $VERSION";   pkg=reddv-plugin-imbe;   gives="P25 voice (imbe-p25)" ;;
+            codec2-plugin) title="Codec2 plugin $VERSION"; pkg=reddv-plugin-codec2; gives="M17 voice (codec2-3200, codec2-1600)" ;;
+          esac
+          {
+            echo "RedDV vocoder plugin: $gives."
+            echo
+            echo "**Windows:** run \`$pkg-$VERSION-setup.exe\`. It installs into RedDV's plugins folder for every user;"
+            echo "restart RedDV afterwards. The installer isn't code-signed yet, so Windows SmartScreen may warn"
+            echo "about an unknown publisher: choose *More info*, then *Run anyway*. The \`.zip\` holds the same files"
+            echo "for installing by hand."
+            echo
+            echo "**Debian / Ubuntu:** \`sudo apt install ./${pkg}_*_amd64.deb\`. One package for every supported"
+            echo "release (statically linked, no dependencies)."
+            echo
+            echo "\`*-src.zip\` is the complete corresponding source, including the unaltered upstream codec."
+            echo "\`SHA256SUMS\` lists the files' checksums."
+          } > notes.md
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/"$PLUGIN"/* --clobber
+          else
+            gh release create "$TAG" release/"$PLUGIN"/* --verify-tag --title "$title" \
+                --notes-file notes.md "${flags[@]}"
+          fi

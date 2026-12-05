@@ -11,6 +11,7 @@
 #                     and dist/codec2-<version>-src.zip, the complete corresponding source
 #   make deb          dist/reddv-plugin-codec2_<deb version>_amd64.deb, which installs the
 #                     Linux build in /opt/reddv/plugins/codec2 for every user of the PC
+#   make installer    dist/reddv-plugin-codec2-<version>-setup.exe, the Windows installer (needs makensis)
 #
 # Releases are tagged codec2-vX.Y.Z. CI sets VERSION (and DEB_VERSION) from the tag.
 
@@ -43,7 +44,7 @@ DIST  := dist/codec2
 C2_OPTS := -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release -DLPCNET=OFF -DUNITTEST=OFF \
            -DCMAKE_C_FLAGS='$(REPRO)'
 
-.PHONY: all linux windows dist test test-windows zip deb clean FORCE
+.PHONY: all linux windows dist test test-windows zip deb installer test-installer clean FORCE
 
 # Rebuild the executables when VERSION, VENDOR or SOURCE_URL change: they are compiled in.
 STAMP := $(BUILD)/build-settings
@@ -97,7 +98,7 @@ zip: dist
 	cd .. && zip -qr codec2-plugin/dist/codec2-$(VERSION)-src.zip README.md PLUGIN-PROTOCOL.md \
 	    codec2-plugin/Makefile codec2-plugin/mingw-w64.cmake codec2-plugin/README.md codec2-plugin/LICENSE \
 	    codec2-plugin/reddv-plugin.json codec2-plugin/src codec2-plugin/tests codec2-plugin/packaging \
-	    vendor/README.md vendor/codec2
+	    installer vendor/README.md vendor/codec2
 
 # Debian package, one build for every distribution (the binary is static). RedDV's own package
 # installs to /opt/reddv and looks for plugins for every user in the plugins folder beside the
@@ -123,6 +124,28 @@ deb: linux
 	    packaging/control > $(DEB_ROOT)/DEBIAN/control
 	@mkdir -p dist
 	dpkg-deb --root-owner-group -Zxz --build $(DEB_ROOT) $(DEB_FILE)
+
+# Windows installer (NSIS), from the shared script in ../installer. Installs into RedDV's
+# plugins folder for every user; see ../installer/reddv-plugin.nsi.
+INST_NAME  := reddv-plugin-codec2
+INST_STAGE := build/installer/codec2
+INST_FILE  := dist/$(INST_NAME)-$(VERSION)-setup.exe
+VERSION_NUM = $(shell v=$$(echo '$(VERSION)' | sed 's/[^0-9.].*//'); echo "$$v.0.0.0" | cut -d. -f1-4)
+
+installer: windows
+	rm -rf build/installer
+	install -d $(INST_STAGE)
+	install -m 644 $(BUILD)/windows/reddv-codec2.exe reddv-plugin.json README.md $(INST_STAGE)/
+	install -m 644 LICENSE $(INST_STAGE)/LICENSE.txt
+	install -m 644 $(CODEC2)/README.md $(INST_STAGE)/README-codec2.md
+	@mkdir -p dist
+	makensis -V2 -NOCD -INPUTCHARSET UTF8 \
+	    -DPLUGIN_ID=codec2 -DPLUGIN_NAME="RedDV Codec2 plugin" -DPLUGIN_EXE=reddv-codec2.exe \
+	    -DVERSION=$(VERSION) -DVERSION_NUM=$(VERSION_NUM) -DPUBLISHER="$(VENDOR)" -DURL=$(SOURCE_URL) \
+	    -DSTAGE=$(INST_STAGE) -DLICENSE_FILE=LICENSE -DOUTFILE=$(INST_FILE) ../installer/reddv-plugin.nsi
+
+test-installer: installer
+	../installer/test-installer.sh $(INST_FILE) codec2 reddv-codec2.exe
 
 clean:
 	rm -rf $(BUILD) dist
