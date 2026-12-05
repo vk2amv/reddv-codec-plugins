@@ -24,19 +24,11 @@ plugin for every user of the PC, and adds it to *Apps & features* for uninstalli
 first and start it again afterwards. See `../installer/reddv-plugin.nsi` for exactly what it
 does.
 
-To install by hand instead, unpack `codec2-<version>.zip` into the `plugins` folder of the RedDV install
-(administrator rights needed), so that you have
-
-```
-C:\Program Files\RedDV\plugins\codec2\reddv-plugin.json
-C:\Program Files\RedDV\plugins\codec2\reddv-codec2.exe
-```
-
-That makes it available to every user of the PC. To install it for yourself only, unpack it into
-`%LOCALAPPDATA%\RedDV\plugins` instead; a copy there overrides the one in Program Files.
-Close RedDV before replacing an existing copy, because Windows locks the running plugin.
-Then start RedDV (or press *Rescan* on its Plugins tab). The Windows build is statically
-linked and needs only `KERNEL32.dll` and `msvcrt.dll`.
+The plugin ends up in `C:\Program Files\RedDV\plugins\codec2\` (`reddv-plugin.json`,
+`reddv-codec2.exe` and the licence). When building from source, you can instead copy the files of
+`dist/codec2/` there by hand, or into `%LOCALAPPDATA%\RedDV\plugins\codec2\` for one user only;
+close RedDV first, because Windows locks a running plugin. The Windows build is statically linked and needs only
+`KERNEL32.dll` and `msvcrt.dll`.
 
 On Debian/Ubuntu, install the package for every user of the PC:
 

@@ -28,10 +28,6 @@ afterwards. Upgrading is the same: run the newer installer. The installers aren'
 yet, so Windows SmartScreen may warn about an unknown publisher; choose *More info*, then
 *Run anyway*.
 
-To install by hand instead, unpack the plugin's release zip into the `plugins` folder of the
-RedDV install, normally `C:\Program Files\RedDV\plugins\` (administrator rights needed), or
-into `%LOCALAPPDATA%\RedDV\plugins\` for yourself only.
-
 **Debian and Ubuntu.** Install the plugin's `.deb`, which puts it in `/opt/reddv/plugins/<id>/`
 for every user:
 
@@ -75,7 +71,7 @@ sudo apt install wine          # only for make test-windows and make test-instal
 make                 # Linux and Windows builds of both plugins
 make test            # protocol and codec tests of both Linux builds
 make test-windows    # the same tests of both Windows builds, under wine
-make zip             # each plugin's release zip and complete-source zip, in <plugin>/dist/
+make zip             # each plugin's complete-source zip (and plugin-folder zip), in <plugin>/dist/
 make deb             # each plugin's Debian package, in <plugin>/dist/
 make installer       # each plugin's Windows installer, in <plugin>/dist/
 make test-installer  # install, upgrade, in-use and uninstall tests of both installers, under wine
@@ -89,43 +85,45 @@ wherever it is built. Their file times come from the last commit (`SOURCE_DATE_E
 
 ## Versions and releases
 
-Each plugin has its own version and is released on its own, by a git tag with the plugin's
-prefix:
+Both plugins share one version, kept in the `VERSION` file (currently 1.0.0), and are released
+together: each GitHub Release holds both plugins' Windows installers, both `.deb` packages, both
+complete-source zips and one `SHA256SUMS`. The release notes say which upstream codec versions
+the release was built from (from `vendor/README.md`).
 
-| Plugin | Tag | Package | Current version |
-| --- | --- | --- | --- |
-| IMBE | `imbe-vX.Y.Z` (pre-releases `imbe-vX.Y.Z-rc1`) | `reddv-plugin-imbe` | 1.0.1 |
-| Codec2 | `codec2-vX.Y.Z` (pre-releases `codec2-vX.Y.Z-rc1`) | `reddv-plugin-codec2` | 1.0.0 |
+| Plugin | Package | Windows installer |
+| --- | --- | --- |
+| IMBE | `reddv-plugin-imbe_<version>-1_amd64.deb` | `reddv-plugin-imbe-<version>-setup.exe` |
+| Codec2 | `reddv-plugin-codec2_<version>-1_amd64.deb` | `reddv-plugin-codec2-<version>-setup.exe` |
 
-The plugin versions are independent of the upstream library versions (G4KLX's IMBE vocoder has
-no releases). The upstream version each build uses is recorded in `vendor/README.md`, and the
-Codec2 plugin also reports it to RedDV. A tag `codec2-v1.0.0` gives the Debian version
-`1.0.0-1`; `codec2-v1.1.0-rc1` gives `1.1.0~rc1-1`, which upgrades to the final `1.1.0-1`.
+The version is the plugins' own, independent of the upstream codecs (G4KLX's IMBE vocoder has no
+releases). A tag `v1.0.0` gives the Debian version `1.0.0-1`; a pre-release tag `v1.1.0-rc1`
+gives `1.1.0~rc1-1`, which upgrades to the final `1.1.0-1`.
 
-To release a plugin:
+To make a release:
 
-1. Set the new version as `VERSION` in the plugin's Makefile and in the table above, and commit.
-2. Tag that commit, e.g. `git tag codec2-v1.1.0`, and push the tag.
+1. Set the new version in `VERSION` and commit.
+2. Tag that commit, e.g. `git tag v1.1.0`, and push the tag: `git push origin v1.1.0`.
 
-CI then builds and tests that plugin, on Linux and on Windows, and publishes a GitHub Release
-with the Windows installer, the Windows zip, the `.deb`, the complete-source zip and
-`SHA256SUMS`. A tag whose version doesn't match the Makefile's `VERSION` fails the build.
-GitHub runs nothing for ordinary pushes. To test a branch there without releasing, start the
-*Build* workflow by hand (Actions → Build → Run workflow).
+CI then builds both plugins, tests them on Linux and on Windows (including the installers), and
+publishes the GitHub Release. A tag that doesn't match `VERSION` fails the build. GitHub runs
+nothing for ordinary pushes; to test a branch there without releasing, start the *Build*
+workflow by hand (Actions → Build → Run workflow).
 
 ## Licences
 
-Each plugin is licensed separately, the same as the library it contains. See its `LICENSE`
-file:
+Each plugin is licensed separately, the same as the codec it contains. See its `LICENSE` file:
 
-- the IMBE plugin is GPL-3.0-or-later;
-- the Codec2 plugin is LGPL-2.1. Its own code is LGPL-2.1-or-later, and libcodec2 is
-  LGPL-2.1.
+- the IMBE plugin (`imbe-plugin/`) is GPL-3.0-or-later;
+- the Codec2 plugin (`codec2-plugin/`) is LGPL-2.1. Its own code is LGPL-2.1-or-later, and
+  libcodec2 is LGPL-2.1.
 
-The vendored upstream code keeps its own licence files in `vendor/`. Each release includes a
-complete-source zip for the plugin, with the upstream code it was built from.
+The vendored upstream code in `vendor/` keeps its own licence files. Everything else in this
+repository (the build and CI scripts, the installer script, the top-level Makefile and
+documentation) is under the MIT licence in [`LICENSE`](LICENSE); those files carry an
+`SPDX-License-Identifier: MIT` line. The MIT licence does not apply to the plugins themselves.
 
-RedDV runs a plugin as a separate program and exchanges audio with it over pipes, so a
+Each release includes a complete-source zip for each plugin, with the upstream code it was built
+from. RedDV runs a plugin as a separate program and exchanges audio with it over pipes, so a
 plugin's licence does not extend to RedDV (PLUGIN-PROTOCOL.md §9).
 
 ## Status

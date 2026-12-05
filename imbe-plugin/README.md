@@ -19,19 +19,10 @@ plugin for every user of the PC, and adds it to *Apps & features* for uninstalli
 first and start it again afterwards. See `../installer/reddv-plugin.nsi` for exactly what it
 does.
 
-To install by hand instead, unpack `g4klx-imbe-<version>.zip` into the `plugins` folder of the RedDV install
-(administrator rights needed), so that you have
-
-```
-C:\Program Files\RedDV\plugins\g4klx-imbe\reddv-plugin.json
-C:\Program Files\RedDV\plugins\g4klx-imbe\reddv-imbe.exe
-```
-
-That makes it available to every user of the PC. To install it for yourself only, unpack it into
-`%LOCALAPPDATA%\RedDV\plugins` instead; a copy there overrides the one in Program Files.
-Close RedDV before replacing an existing copy, because Windows locks the running plugin.
-Then start RedDV (or press *Rescan* on its Plugins tab). P25 appears as a mode once the plugin
-is running.
+The plugin ends up in `C:\Program Files\RedDV\plugins\g4klx-imbe\` (`reddv-plugin.json`,
+`reddv-imbe.exe` and the licence). When building from source, you can instead copy the files of
+`dist/g4klx-imbe/` there by hand, or into `%LOCALAPPDATA%\RedDV\plugins\g4klx-imbe\` for one user only;
+close RedDV first, because Windows locks a running plugin. P25 appears as a mode once the plugin is running.
 
 On Debian/Ubuntu, install the package for every user of the PC:
 

@@ -1,3 +1,4 @@
+; SPDX-License-Identifier: MIT
 ; Windows installer for a RedDV vocoder plugin (NSIS 3).
 ;
 ; One script serves every plugin in this repository. Each plugin's Makefile runs makensis with
@@ -6,8 +7,8 @@
 ;   PLUGIN_ID     plugin id, the same as the manifest's "id" (folder name under plugins\)
 ;   PLUGIN_NAME   display name, e.g. "RedDV IMBE plugin"
 ;   PLUGIN_EXE    the plugin's executable, e.g. reddv-imbe.exe (checked for being in use)
-;   VERSION       version shown to the user, e.g. 1.0.1 or 1.1.0-rc1
-;   VERSION_NUM   numeric file version, four parts, e.g. 1.0.1.0
+;   VERSION       version shown to the user, e.g. 1.0.0 or 1.1.0-rc1
+;   VERSION_NUM   numeric file version, four parts, e.g. 1.0.0.0
 ;   PUBLISHER     shown in Apps & features
 ;   URL           project page
 ;   STAGE         folder holding exactly the files to install (no sub-folders)

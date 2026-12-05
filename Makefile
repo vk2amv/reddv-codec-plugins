@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Builds both plugins. Each plugin also builds on its own: make -C imbe-plugin, make -C codec2-plugin.
 #
 #   make               Linux and Windows builds of both plugins

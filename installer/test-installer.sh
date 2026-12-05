@@ -1,10 +1,11 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 # test-installer.sh: tests a plugin's Windows installer against a stand-in RedDV install,
 # following RedDV's plugin-installer rules: install, upgrade, plugin in use, uninstall,
 # registry fallback, Apps & features entry.
 #
 # Usage: test-installer.sh INSTALLER.exe PLUGIN_ID PLUGIN_EXE
-#   e.g. test-installer.sh dist/reddv-plugin-imbe-1.0.1-setup.exe g4klx-imbe reddv-imbe.exe
+#   e.g. test-installer.sh dist/reddv-plugin-imbe-1.0.0-setup.exe g4klx-imbe reddv-imbe.exe
 #
 # On Linux it runs under wine (64-bit) in a throwaway prefix, unless WINEPREFIX is set.
 # On Windows (Git Bash) it runs natively, and only when CI=true, because it writes to
@@ -13,7 +14,7 @@
 
 set -uo pipefail
 
-[ $# -eq 3 ] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -eq 3 ] || { sed -n '3,14s/^# \{0,1\}//p' "$0"; exit 2; }
 [ -f "$1" ] || { echo "no such installer: $1" >&2; exit 2; }
 ID=$2; EXE=$3
 

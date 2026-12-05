@@ -13,9 +13,10 @@
 #                     Linux build in /opt/reddv/plugins/codec2 for every user of the PC
 #   make installer    dist/reddv-plugin-codec2-<version>-setup.exe, the Windows installer (needs makensis)
 #
-# Releases are tagged codec2-vX.Y.Z. CI sets VERSION (and DEB_VERSION) from the tag.
+# Both plugins share one version, in ../VERSION. A release is tagged vX.Y.Z (see ../README.md);
+# CI sets VERSION (and DEB_VERSION) from the tag.
 
-VERSION     ?= 1.0.0
+VERSION     ?= $(shell cat ../VERSION)
 DEB_REV     ?= 1
 DEB_VERSION ?= $(VERSION)-$(DEB_REV)
 VENDOR      ?= VK2AMV
@@ -95,7 +96,7 @@ test-windows: windows
 zip: dist
 	cd dist && rm -f codec2-$(VERSION).zip && zip -qr codec2-$(VERSION).zip codec2
 	rm -f dist/codec2-$(VERSION)-src.zip
-	cd .. && zip -qr codec2-plugin/dist/codec2-$(VERSION)-src.zip README.md PLUGIN-PROTOCOL.md \
+	cd .. && zip -qr codec2-plugin/dist/codec2-$(VERSION)-src.zip README.md VERSION LICENSE PLUGIN-PROTOCOL.md \
 	    codec2-plugin/Makefile codec2-plugin/mingw-w64.cmake codec2-plugin/README.md codec2-plugin/LICENSE \
 	    codec2-plugin/reddv-plugin.json codec2-plugin/src codec2-plugin/tests codec2-plugin/packaging \
 	    installer vendor/README.md vendor/codec2

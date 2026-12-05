@@ -12,9 +12,10 @@
 #                   Linux build in /opt/reddv/plugins/g4klx-imbe for every user of the PC
 #   make installer  dist/reddv-plugin-imbe-<version>-setup.exe, the Windows installer (needs makensis)
 #
-# Releases are tagged imbe-vX.Y.Z. CI sets VERSION (and DEB_VERSION) from the tag.
+# Both plugins share one version, in ../VERSION. A release is tagged vX.Y.Z (see ../README.md);
+# CI sets VERSION (and DEB_VERSION) from the tag.
 
-VERSION     ?= 1.0.1
+VERSION     ?= $(shell cat ../VERSION)
 DEB_REV     ?= 1
 DEB_VERSION ?= $(VERSION)-$(DEB_REV)
 VENDOR      ?= VK2AMV
@@ -84,7 +85,7 @@ test-windows: windows
 zip: dist
 	cd dist && rm -f g4klx-imbe-$(VERSION).zip && zip -qr g4klx-imbe-$(VERSION).zip g4klx-imbe
 	rm -f dist/g4klx-imbe-$(VERSION)-src.zip
-	cd .. && zip -qr imbe-plugin/dist/g4klx-imbe-$(VERSION)-src.zip README.md PLUGIN-PROTOCOL.md \
+	cd .. && zip -qr imbe-plugin/dist/g4klx-imbe-$(VERSION)-src.zip README.md VERSION LICENSE PLUGIN-PROTOCOL.md \
 	    imbe-plugin/Makefile imbe-plugin/README.md imbe-plugin/LICENSE imbe-plugin/reddv-plugin.json \
 	    imbe-plugin/src imbe-plugin/tests imbe-plugin/packaging installer vendor/README.md vendor/imbe_vocoder
 

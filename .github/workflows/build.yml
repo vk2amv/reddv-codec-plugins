@@ -1,17 +1,18 @@
-# Builds, tests and publishes a plugin when its release tag is pushed.
+# SPDX-License-Identifier: MIT
+# Builds, tests and publishes both plugins as one GitHub Release when a version tag is pushed.
 #
-#   tag imbe-vX.Y.Z[-pre]           the IMBE plugin: build, test, publish a release
-#   tag codec2-vX.Y.Z[-pre]         the Codec2 plugin: build, test, publish a release
-#   manual run (Actions > Build)    both plugins on the chosen branch: build and test, no release
+#   tag vX.Y.Z           release: build, test (Linux and Windows), publish
+#   tag vX.Y.Z-<pre>     the same, published as a pre-release (e.g. v1.1.0-rc1)
+#   manual run           build and test on the chosen branch or tag (Actions > Build); a manual
+#                        run on a version tag also publishes, as the tag push would have
 #
 # Ordinary pushes and pull requests don't run anything here; day-to-day CI is on Forgejo.
-#
-# A release tag's X.Y.Z must match VERSION in the plugin's Makefile (ci/version.sh checks).
-# Tags with a suffix (imbe-v1.1.0-rc1) become pre-releases.
+# Both plugins share one version, the VERSION file; the tag's X.Y.Z must match it
+# (ci/version.sh checks). The release notes name the upstream codec versions (vendor/README.md).
 #
 # The build runs in a Debian 13 image pinned by digest, with the same steps as the Forgejo
-# workflow, so the .deb matches the one in the Harvey Labs APT repository. Changing the image
-# changes the build output: re-releasing an already published version then needs a new
+# workflow, so the .deb files match the ones in the Harvey Labs APT repository. Changing the
+# image changes the build output: re-releasing an already published version then needs a new
 # packaging revision (DEB_REV).
 #
 # Needs no secrets: the release job uses the run's own GITHUB_TOKEN (contents: write).
@@ -21,7 +22,7 @@ name: Build
 
 on:
   push:
-    tags: ['imbe-v*', 'codec2-v*']
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -40,7 +41,6 @@ jobs:
       run:
         shell: bash
     outputs:
-      plugins: ${{ steps.what.outputs.plugins }}
       release: ${{ steps.what.outputs.release }}
       tag: ${{ steps.what.outputs.tag }}
       version: ${{ steps.what.outputs.version }}
@@ -65,15 +65,16 @@ jobs:
 
       - name: Build, test and package
         env:
-          PLUGINS: ${{ steps.what.outputs.plugins }}
           VERSION: ${{ steps.what.outputs.version }}
           DEB_VERSION: ${{ steps.what.outputs.deb_version }}
-        run: ci/build.sh $PLUGINS
+        run: ci/build.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: release
-          path: out/release/
+          path: |
+            out/release/
+            out/release-notes.md
           if-no-files-found: error
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -100,30 +101,16 @@ jobs:
           path: .
 
       - name: Protocol and codec tests (native Windows)
-        env:
-          PLUGINS: ${{ needs.build.outputs.plugins }}
         run: |
-          for p in $PLUGINS; do
-            case $p in
-              imbe-plugin)
-                python imbe-plugin/tests/check_plugin.py --exe imbe-plugin/build/windows/reddv-imbe.exe ;;
-              codec2-plugin)
-                python codec2-plugin/tests/check_plugin.py --exe codec2-plugin/build/windows/reddv-codec2.exe
-                python codec2-plugin/tests/check_reference.py --exe codec2-plugin/build/windows/reddv-codec2.exe \
-                    --codec2 vendor/codec2 --build codec2-plugin/build/codec2-windows ;;
-            esac
-          done
+          python imbe-plugin/tests/check_plugin.py --exe imbe-plugin/build/windows/reddv-imbe.exe
+          python codec2-plugin/tests/check_plugin.py --exe codec2-plugin/build/windows/reddv-codec2.exe
+          python codec2-plugin/tests/check_reference.py --exe codec2-plugin/build/windows/reddv-codec2.exe \
+              --codec2 vendor/codec2 --build codec2-plugin/build/codec2-windows
 
       - name: Installer tests (install, upgrade, in use, uninstall)
-        env:
-          PLUGINS: ${{ needs.build.outputs.plugins }}
         run: |
-          for p in $PLUGINS; do
-            case $p in
-              imbe-plugin)   installer/test-installer.sh imbe-plugin/dist/*-setup.exe g4klx-imbe reddv-imbe.exe ;;
-              codec2-plugin) installer/test-installer.sh codec2-plugin/dist/*-setup.exe codec2 reddv-codec2.exe ;;
-            esac
-          done
+          installer/test-installer.sh imbe-plugin/dist/*-setup.exe g4klx-imbe reddv-imbe.exe
+          installer/test-installer.sh codec2-plugin/dist/*-setup.exe codec2 reddv-codec2.exe
 
   release:
     name: Publish the release
@@ -144,38 +131,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.build.outputs.tag }}
           VERSION: ${{ needs.build.outputs.version }}
-          PLUGIN: ${{ needs.build.outputs.plugins }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           set -euo pipefail
-          case "$PLUGIN" in
-            imbe-plugin)   title="IMBE plugin $VERSION";   pkg=reddv-plugin-imbe;   gives="P25 voice (imbe-p25)" ;;
-            codec2-plugin) title="Codec2 plugin $VERSION"; pkg=reddv-plugin-codec2; gives="M17 voice (codec2-3200, codec2-1600)" ;;
-          esac
-          {
-            echo "RedDV vocoder plugin: $gives."
-            echo
-            echo "**Windows:** run \`$pkg-$VERSION-setup.exe\`. It installs into RedDV's plugins folder for every user;"
-            echo "restart RedDV afterwards. The installer isn't code-signed yet, so Windows SmartScreen may warn"
-            echo "about an unknown publisher: choose *More info*, then *Run anyway*. The \`.zip\` holds the same files"
-            echo "for installing by hand."
-            echo
-            echo "**Debian / Ubuntu:** \`sudo apt install ./${pkg}_*_amd64.deb\`. One package for every supported"
-            echo "release (statically linked, no dependencies)."
-            echo
-            echo "\`*-src.zip\` is the complete corresponding source, including the unaltered upstream codec."
-            echo "\`SHA256SUMS\` lists the files' checksums."
-          } > notes.md
+          # The artifact holds release/ (the files) and release-notes.md.
           # GitHub turns "~" in asset names into "." (pre-release .debs: 1.0.0~rc1-1). Rename them
           # the same way first, so SHA256SUMS lists the names people actually download.
-          (cd release/"$PLUGIN"
+          (cd release/release
            for f in *~*; do [ -e "$f" ] && mv -- "$f" "${f//\~/.}"; done
            sed -i 's/~/./g' SHA256SUMS)
           flags=()
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release/"$PLUGIN"/* --clobber
+            gh release upload "$TAG" release/release/* --clobber
           else
-            gh release create "$TAG" release/"$PLUGIN"/* --verify-tag --title "$title" \
-                --notes-file notes.md "${flags[@]}"
+            gh release create "$TAG" release/release/* --verify-tag --title "RedDV codec plugins $VERSION" \
+                --notes-file release/release-notes.md "${flags[@]}"
           fi
