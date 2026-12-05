@@ -17,23 +17,41 @@ Key words: **must**, **should** and **may** carry their usual specification mean
 
 ## 1. Installing a plugin
 
-Each plugin lives in its own folder, named after the manifest's `id` exactly, under one of
-RedDV's two plugins folders:
+Each plugin lives in its own folder under one of the two RedDV plugins folders:
 
 ```
-<plugins folder>/<plugin-id>/reddv-plugin.json
-<plugins folder>/<plugin-id>/<the executable and anything it needs>
+<RedDV data folder>/plugins/<plugin-id>/reddv-plugin.json
+<RedDV data folder>/plugins/<plugin-id>/<the executable and anything it needs>
 ```
 
-- **For every user** (the default): `plugins` beside the RedDV executable. On Windows that is
-  `<InstallDir>\plugins\`, where `InstallDir` is read from `HKLM\Software\RedDV` (64-bit
-  view) and is normally `C:\Program Files\RedDV`. A typical install is
-  `C:\Program Files\RedDV\plugins\g4klx-imbe\`. On Linux it is `/opt/reddv/plugins/`.
-- **For one user only**: `plugins` in that user's data folder, `%LOCALAPPDATA%\RedDV\plugins\`
-  on Windows. If the same id is in both folders, this copy runs.
+- **For every user of the PC (the default for plugin installers):** `plugins/` beside
+  `reddv.exe`, for example `C:\Program Files\RedDV\plugins\g4klx-imbe\` (writing there
+  needs an administrator).
+- **For one user:** `<RedDV data folder>/plugins/`. The data folder is `%LOCALAPPDATA%\RedDV`
+  on Windows, `~/.local/share/RedDV` on Linux and `~/Library/Application Support/RedDV` on
+  macOS, so a typical install is `%LOCALAPPDATA%\RedDV\plugins\g4klx-imbe\`.
 
-RedDV only runs executables named by a manifest. It never runs a loose `.exe` it finds in the
-folder.
+RedDV reads both. If the same plugin `id` is in both, the user's copy runs, so one user can
+try a newer build without changing it for everyone. RedDV only runs executables named by a
+manifest. It never runs a loose `.exe` it finds in a folder. The folder name should be the
+manifest's `id`. RedDV picks up a newly installed plugin when it next starts.
+
+### 1.0 Windows plugin installers (decision #98)
+
+- **Find RedDV:** read `HKLM\Software\RedDV`, value `InstallDir`, in the 64-bit registry view
+  (NSIS: `SetRegView 64`). Without it, use `$PROGRAMFILES64\RedDV`. If `reddv.exe` is not
+  there, say RedDV must be installed first and let the user browse. Never use
+  `Program Files (x86)` or the 32-bit registry view.
+- **Install** (administrator) into `<InstallDir>\plugins\<plugin-id>\` and write nothing
+  else: not RedDV's files, other plugins' folders or any user's data folder. Upgrades replace
+  the files in place; if the plugin executable is in use, ask the user to close RedDV and retry.
+  Afterwards, tell the user to restart RedDV.
+- **Uninstall:** register `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\RedDV-plugin-<plugin-id>`
+  (64-bit view; DisplayName, DisplayVersion, Publisher, UninstallString, InstallLocation). The
+  uninstaller removes only `plugins\<plugin-id>\` and never `plugins\` itself; the operator's
+  per-plugin settings in RedDV are kept.
+- RedDV's own uninstaller removes `plugins\` only when it is empty, so plugins survive a RedDV
+  upgrade or reinstall.
 
 ### 1.1 Manifest: `reddv-plugin.json`
 
@@ -300,15 +318,9 @@ the plugin.
 | `ambe-dstar` | D-STAR | 72 / 9 | AMBE 2400 bps voice with 1200 bps FEC (3600 bps). The 9 bytes are those of an AMBE-3000 channel packet with rate-control words `0x0130 0x0763 0x4000 0x0000 0x0000 0x0048`. They are the voice bytes of a D-STAR voice frame. |
 | `ambe2-dmr` | DMR | 72 / 9 | AMBE+2 2450 bps voice with 1150 bps FEC (3600 bps). Rate index 33, rate-control words `0x0431 0x0754 0x2400 0x0000 0x0000 0x6F48`. These are the 72-bit frames RedDV places three per DMR voice burst. |
 | `ambe2-2450` | Fusion (V/D mode 2), NXDN | 49 / 7 | AMBE+2 2450 bps with no FEC. Rate index 34; the reference setting is rate-control words `0x0431 0x0754 0x0000 0x0000 0x0000 0x7031`. Packed MSB first; the low 7 bits of byte 6 are zero. |
-| `imbe-p25` | P25 Phase 1 | 88 / 11 | IMBE full-rate voice parameters (4400 bps) **without** FEC: the 88 bits of vectors û0–û7 (TIA-102.BABA), packed MSB first in vector order (û0: 12 bits, û1–û3: 12 bits each, û4–û6: 11 bits each, û7: 7 bits). These 11 bytes are what P25 network voice records carry. |
-
-**Reserved for future modes** (RedDV ignores them in version 1 but will show them):
-
-| id | Planned definition |
-| --- | --- |
-| `imbe-ysf-vw` | IMBE 7200 bps with FEC (144 bits / 18 bytes), as carried by Fusion full-rate voice (VW). |
-| `codec2-3200` | Codec2 3200 mode: 64 bits / 8 bytes per 20 ms (M17 voice). |
-| `codec2-1600` | Codec2 1600 mode: 64 bits / 8 bytes per 40 ms (`frameMs` 40, 320 PCM samples). |
+| `imbe-p25` | P25 Phase 1, Fusion VW | 88 / 11 | IMBE full-rate voice parameters (4400 bps) **without** FEC: the 88 bits of vectors û0–û7 (TIA-102.BABA), packed MSB first in vector order (û0: 12 bits, û1–û3: 12 bits each, û4–û6: 11 bits each, û7: 7 bits). These 11 bytes are what P25 network voice records carry. Fusion VW uses the same frames: RedDV adds and removes the 144-bit VW channel coding itself. |
+| `codec2-3200` | M17 | 64 / 8 | Codec2 3200 bps mode, one 8-byte frame per 20 ms (160 samples at 8 kHz), exactly as the Codec2 library's `codec2_encode`/`codec2_decode` produce and take them in `CODEC2_MODE_3200`. An M17 voice-only packet (40 ms, 16 payload bytes) carries two of these: RedDV sends two 20 ms `ENCODE`s per packet, and splits a received payload into two `DECODE`s in order. The bytes are passed through untouched (no reordering or bit flipping). M17 has no per-frame quality figure on the network; RedDV sends a frame with the erased flag set for each frame of a lost packet (a gap in the M17 frame numbers, up to 1 s), so the plugin conceals it. M17 is always shown; without a running plugin offering `codec2-3200` its tile says *Codec2 plugin missing: install it to use M17* and its switch is disabled. |
+| `codec2-1600` | M17 (voice+data) | 64 / 8 | Codec2 1600 bps mode, one 8-byte frame per **40 ms** (`frameMs` 40): `ENCODE` takes 320 samples (640 bytes) and `DECODED` returns 640 bytes. An M17 voice+data packet carries one of these in its first 8 payload bytes; the other 8 bytes are data, not voice. RedDV decodes received voice+data streams with it; it transmits voice-only (3200). Optional: without it, voice+data streams are silent. |
 
 Plugins must not invent ids that clash with these. A vendor-specific codec must use an id
 starting with `x-<vendor>-`.
@@ -321,8 +333,10 @@ is required:
   hardware, and frames from hardware must decode correctly on the plugin.
 - **Clean conversion:** a 600 Hz sine at −12 dBFS, encoded and decoded, should come back as
   a clean 600 Hz tone after the first two frames. `plugin_check` measures the share of power
-  at 600 Hz in 40 ms windows. Real AMBE hardware scores about 0.8 (ThumbDV and AMBEserver, measured
-  2026-11-24), and the check passes above 0.6.
+  in 40 ms windows at the strongest frequency between 550 and 650 Hz (5 Hz steps), because
+  vocoders shift pitch a little: Codec2 returns the tone at about 614 Hz. Real AMBE hardware
+  scores about 0.8 (ThumbDV and AMBEserver, measured 2026-11-24), and the check passes above
+  0.6. For a 40 ms codec (`codec2-1600`) the check encodes 320-sample blocks.
 
 RedDV's `plugin_check` tool tests this (§7).
 
@@ -345,8 +359,7 @@ This section is informative. It describes the host so plugin authors know what t
   no enabled provider has no audio, and RedDV warns when that mode is selected.
 - **Software-only operation:** with Device set to *Software vocoder (plugins only)*, RedDV
   runs with no vocoder hardware at all.
-- **Hidden until available:** P25 appears in RedDV only when some running plugin offers
-  `imbe-p25`.
+- **P25 needs `imbe-p25`:** P25 is always shown. Without a running plugin offering `imbe-p25` its tile says *IMBE plugin missing: install it to use P25*, its switch is disabled, and the Plugins tab (always shown) carries the same notice.
 - **Plugins tab:** lists each plugin with its name, version, licence, source link, state,
   average latency, codecs and recent log. It also shows the codec × provider table with the
   on/off switches and the provider choice.

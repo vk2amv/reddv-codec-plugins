@@ -37,9 +37,12 @@ sudo apt install ./reddv-plugin-codec2_<version>-1_amd64.deb
 ```
 
 It puts the plugin in `/opt/reddv/plugins/codec2`, the system-wide plugins folder beside
-RedDV's own `/opt/reddv/reddv`. A copy of the same id in a user's own plugins folder (in their
-RedDV data folder) overrides it for that user. The program is statically linked, so the package
-has no dependencies and works on any current Debian or Ubuntu release.
+RedDV's own `/opt/reddv/reddv`. Restart RedDV afterwards to pick it up. For one user only, copy
+`reddv-plugin.json` and the Linux program `reddv-codec2` into
+`~/.local/share/RedDV/plugins/codec2/` instead (`$XDG_DATA_HOME/RedDV/plugins/`). A copy of
+the same id in a user's own plugins folder overrides the system-wide one for that user. The
+program is statically linked, so the package has no dependencies and works on any current
+Debian or Ubuntu release.
 
 ## Command-line use
 

@@ -31,8 +31,11 @@ sudo apt install ./reddv-plugin-imbe_<version>-1_amd64.deb
 ```
 
 It puts the plugin in `/opt/reddv/plugins/g4klx-imbe`, the system-wide plugins folder beside
-RedDV's own `/opt/reddv/reddv`. The program is statically linked, so the package has no
-dependencies and works on any current Debian or Ubuntu release.
+RedDV's own `/opt/reddv/reddv`. Restart RedDV afterwards to pick it up. For one user only, copy
+`reddv-plugin.json` and the Linux program `reddv-imbe` into
+`~/.local/share/RedDV/plugins/g4klx-imbe/` instead (`$XDG_DATA_HOME/RedDV/plugins/`). The
+program is statically linked, so the package has no dependencies and works on any current
+Debian or Ubuntu release.
 
 The Windows build is statically linked and needs only `KERNEL32.dll` and `msvcrt.dll`, so no
 runtime has to be installed.

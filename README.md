@@ -10,16 +10,16 @@ give RedDV modes that need no vocoder hardware.
 | [`imbe-plugin/`](imbe-plugin/README.md) (id `g4klx-imbe`) | P25 Phase 1 voice | `imbe-p25` | Jonathan Naylor G4KLX's [IMBE vocoder](https://github.com/g4klx/imbe_vocoder) | GPL-3.0-or-later |
 | [`codec2-plugin/`](codec2-plugin/README.md) (id `codec2`) | M17 voice | `codec2-3200`, `codec2-1600` | David Rowe VK5DGR's [Codec2](https://github.com/drowe67/codec2) 1.2.0 | LGPL-2.1 |
 
-The two plugins are separate programs with separate licences, versions and releases. They
-share this repository only for convenience.
+The two plugins are separate programs with separate licences. They share one version and are
+released together.
 
 ## Installing
 
 Each plugin goes in its own folder, named after its id, inside RedDV's `plugins` folder.
 RedDV picks it up when it starts.
 
-Downloads are on the [Releases](https://github.com/vk2amv/reddv-codec-plugins/releases) page,
-one release per plugin version.
+Downloads are on the [Releases](https://github.com/vk2amv/reddv-codec-plugins/releases) page:
+each release has both plugins.
 
 **Windows.** Run the plugin's installer, `reddv-plugin-<name>-<version>-setup.exe`. It finds
 RedDV, installs the plugin into RedDV's `plugins` folder for every user of the PC, and adds it
