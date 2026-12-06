@@ -85,7 +85,7 @@ wherever it is built. Their file times come from the last commit (`SOURCE_DATE_E
 
 ## Versions and releases
 
-Both plugins share one version, kept in the `VERSION` file (currently 1.0.0), and are released
+Both plugins share one version, kept in the `VERSION` file (currently 1.0.1), and are released
 together: each GitHub Release holds both plugins' Windows installers, both `.deb` packages, both
 complete-source zips and one `SHA256SUMS`. The release notes say which upstream codec versions
 the release was built from (from `vendor/README.md`).
