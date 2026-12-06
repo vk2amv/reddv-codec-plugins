@@ -96,27 +96,38 @@ the release was built from (from `vendor/README.md`).
 | Codec2 | `reddv-plugin-codec2_<version>-1_amd64.deb` | `reddv-plugin-codec2-<version>-setup.exe` |
 
 The version is the plugins' own, independent of the upstream codecs (G4KLX's IMBE vocoder has no
-releases). A tag `v1.0.0` gives the Debian version `1.0.0-1`; a pre-release tag `v1.1.0-rc1`
-gives `1.1.0~rc1-1`, which upgrades to the final `1.1.0-1`.
+releases). There are two kinds of tag:
+
+| Tag | Debian version | What it does |
+| --- | --- | --- |
+| `v1.0.1` | `1.0.1-1` | a release: the APT repository's production channel, a Forgejo release and the GitHub Release |
+| `v1.0.1-staging` (then `-staging2`, ...) | `1.0.1~staging-1` | a test build: the APT repository's staging channel and a Forgejo pre-release only |
+
+A test build's version sorts below the release, so installing `1.0.1-1` upgrades it.
 
 To make a release:
 
-1. Set the new version in `VERSION` and commit.
-2. Tag that commit, e.g. `git tag v1.1.0`, and push the tag: `git push origin v1.1.0`.
+1. Set the new version in `VERSION` and commit to `master`.
+2. Optionally tag `v1.0.1-staging` first and test what it published.
+3. Tag the release, `git tag v1.0.1`, and push it: `git push origin v1.0.1`.
 
-A tag that doesn't match `VERSION` fails the build. Development happens on a private Forgejo,
-which mirrors every push to this GitHub repository, and both run CI from the same build script
-(`ci/build.sh`), in the same Debian 13 image:
+A tag that doesn't match `VERSION` fails the build, as does any other kind of tag. Tag only
+commits on `master`.
 
-- **Forgejo** (`.forgejo/workflows/packages.yml`) builds and tests everything on every push to
-  `master`, including the Windows installers under Wine. On a tag it publishes the `.deb` files
-  to the staging channel of the [Harvey Labs APT repository](https://packages.harveylabs.net)
-  and test-installs them from there on every supported Debian and Ubuntu release. They reach
-  the production channel only by a manual promotion (`promote.yml`).
-- **GitHub** (`.github/workflows/build.yml`) runs only for tags: it builds, tests on Linux and
-  natively on Windows (including the installers), and publishes the GitHub Release. To test a
-  branch there without releasing, start the *Build* workflow by hand (Actions → Build → Run
-  workflow).
+Development happens on a private Forgejo. Its `master` branch and the tags are mirrored to
+this GitHub repository. Both build from the same script (`ci/build.sh`) in the same Debian 13
+image, and neither runs anything for ordinary pushes:
+
+- **Forgejo** (`.forgejo/workflows/packages.yml`) builds and tests everything, including the
+  Windows installers under Wine. It publishes the `.deb` files to the staging channel of the
+  [Harvey Labs APT repository](https://packages.harveylabs.net) and test-installs them from
+  there on every supported Debian and Ubuntu release. For a release it then promotes those
+  exact files to the production channel. It also creates a Forgejo release with the same files
+  as the GitHub one.
+- **GitHub** (`.github/workflows/build.yml`) builds a release tag, tests it on Linux and
+  natively on Windows (including the installers), and publishes the GitHub Release. It ignores
+  `-staging` tags. To test a branch there without releasing, start the *Build* workflow by hand
+  (Actions → Build → Run workflow).
 
 The builds are reproducible, so both produce byte-identical `.deb` files from the same tag.
 

@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Builds, tests and publishes both plugins as one GitHub Release when a version tag is pushed.
 #
-#   tag vX.Y.Z           release: build, test (Linux and Windows), publish
-#   tag vX.Y.Z-<pre>     the same, published as a pre-release (e.g. v1.1.0-rc1)
-#   manual run           build and test on the chosen branch or tag (Actions > Build); a manual
-#                        run on a version tag also publishes, as the tag push would have
+#   tag vX.Y.Z             release: build, test (Linux and Windows), publish
+#   tag vX.Y.Z-staging[N]  ignored: test builds go to the Forgejo side only (APT staging)
+#   manual run             build and test on the chosen branch or tag (Actions > Build); a
+#                          manual run on a vX.Y.Z tag also publishes, as the tag push would have
 #
-# Ordinary pushes and pull requests do not run anything here: day-to-day CI is on Forgejo
-# (.forgejo/workflows/packages.yml), which also mirrors every push here.
+# Ordinary pushes and pull requests don't run anything here. This repository is a push mirror
+# of master and the tags from a private Forgejo, whose own workflow
+# (.forgejo/workflows/packages.yml) builds the same tag into a Forgejo release and the APT
+# repository.
 # Both plugins share one version, the VERSION file; the tag's X.Y.Z must match it
 # (ci/version.sh checks). The release notes name the upstream codec versions (vendor/README.md).
 #
@@ -23,7 +25,7 @@ name: Build
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '!v*-staging*']
   workflow_dispatch:
 
 permissions:
@@ -136,7 +138,7 @@ jobs:
         run: |
           set -euo pipefail
           # The artifact holds release/ (the files) and release-notes.md.
-          # GitHub turns "~" in asset names into "." (pre-release .debs: 1.0.0~rc1-1). Rename them
+          # GitHub turns "~" in asset names into "." (a .deb such as 1.0.1~staging-1). Rename them
           # the same way first, so SHA256SUMS lists the names people actually download.
           (cd release/release
            for f in *~*; do [ -e "$f" ] && mv -- "$f" "${f//\~/.}"; done

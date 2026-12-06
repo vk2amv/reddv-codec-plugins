@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 v=${1:?usage: ci/release-notes.sh VERSION}
-deb=${v/-/\~}-1   # 1.1.0-rc1 -> 1.1.0~rc1-1, as GitHub shows it: 1.1.0.rc1-1
+deb=${v/-/\~}-1   # 1.0.1-staging -> 1.0.1~staging-1, as the releases name it: 1.0.1.staging-1
 deb=${deb//\~/.}
 
 # The vendor/README.md table row for a folder: "| `folder/` | <url> | version | `commit` | licence |"

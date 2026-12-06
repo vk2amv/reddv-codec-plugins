@@ -1,35 +1,47 @@
 # SPDX-License-Identifier: MIT
-# Harvey Labs APT: build, test and publish both plugins' Debian packages to STAGING.
-# From templates/forgejo/build-and-publish.yml of the publishing tooling (v1.0.0): one static
-# build serves every distribution, so each package is published once to all of them.
+# Release build: builds and tests both plugins when a version tag is pushed, publishes the
+# Debian packages to the Harvey Labs APT repository, and creates a Forgejo release. The APT
+# part follows templates/forgejo/build-and-publish.yml of the publishing tooling (v1.0.0): one
+# static build serves every distribution, so each package is published once to all of them.
 #
-#   push to master             build and test everything, validate the .debs (no publishing)
-#   tag vX.Y.Z, vX.Y.Z-<pre>   the same, then publish the .debs to staging and install them
-#                              from staging on every distribution
-#   manual run (any branch)    as a tag, with a development version (1.0.0+git<time>.<sha>-1)
-# Production is reached only through promote.yml (manual, release key).
+#   tag vX.Y.Z             a release: build and test (Linux, and the Windows installers under
+#                          Wine), validate the .debs, publish them to staging, install them from
+#                          staging on every distribution, then PROMOTE them to production. Also
+#                          the Forgejo release (installers, .debs, source zips, SHA256SUMS).
+#   tag vX.Y.Z-staging[N]  a test build: the same up to staging (no promotion), and a Forgejo
+#                          pre-release. GitHub ignores these tags.
+#   manual run on a tag    the same as pushing that tag
+#   manual run on a branch build, test and publish the .debs to staging with a development
+#                          version (1.0.1+git<time>.<sha>-1); no Forgejo release
+# Ordinary pushes run nothing, as on GitHub. ci/version.sh refuses any other tag, and a tag
+# whose X.Y.Z isn't the VERSION file's version.
 #
-# The Windows installers are built and tested here too (under Wine), so a broken installer is
-# caught on every push. They're published by the GitHub workflow (.github/workflows/build.yml),
-# which runs when this repository's push mirror delivers the tag to GitHub.
+# Production is reached by promotion: the exact staging files that passed the install tests
+# are copied, never rebuilt (§6 of the specification). promote.yml stays for promoting by hand,
+# for example after a failed promote job.
+#
+# The push mirror delivers master and the tags to GitHub, where .github/workflows/build.yml
+# builds the GitHub release from a vX.Y.Z tag (with native Windows tests). Both build in the
+# same image from ci/build.sh, so their files are identical. Tag only commits on master: tags
+# reach GitHub whatever the branch.
 #
 # Needs (HARVEY-LABS-APT-PUBLISHING.md §10, §17):
 #   secrets.PUBLISHING_TOOLS_TOKEN   read-only token for the publishing tooling repository
 #   secrets.PACKAGES_STAGING_KEY     the staging publisher key (reddv-plugin-* packages)
+#   secrets.PACKAGES_RELEASE_KEY     the release publisher key (publish + promote, production)
 #
 # Deviations from the template, recorded as the specification asks:
-# - this repository uses SHA-256 object names, so the checkout step creates its repository
-#   with --object-format=sha256 (a SHA-1 repository can't fetch from it: "mismatched
-#   algorithms");
+# - vX.Y.Z tags promote to production automatically (the promote-production job), instead of
+#   only by the manual promote.yml. So pushing a vX.Y.Z tag releases to production: only
+#   people allowed to release may have write access to this repository (§18).
 # - verify-staging removes Ubuntu's dpkg exclusion of /usr/share/doc first. Otherwise
 #   test-install.sh's dpkg --verify fails there for any package shipping a copyright file.
-# Everything else marked "standard" is unchanged. Both are tooling issues to raise upstream.
+# Everything else marked "standard" is unchanged. The second is a tooling issue to raise
+# upstream.
 name: Packages
 
 on:
   push:
-    branches:
-      - master
     tags:
       - 'v*'
   workflow_dispatch:
@@ -47,7 +59,7 @@ env:
   HL_TOOLS_COMMIT: 0168b84f693cc036ed2cf5cb2787892206fbe302
   HL_TOOLS: /tmp/hl-publishing
   # <<< standard
-  # Release tags are v<version> (v1.0.0, v1.1.0-rc1); see ci/version.sh
+  # Tags are v<version> (v1.0.1) and v<version>-staging[N] (v1.0.1-staging); see ci/version.sh
   TAG_PREFIX: v
   # Every supported distribution: the packages are static, with no dependencies, and pass
   # test-install.sh on all of them (Debian 11 needs only glibc's kernel minimum)
@@ -64,16 +76,17 @@ jobs:
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.plugin.outputs.channel }}
       packages: ${{ steps.publish.outputs.packages }}
       matrix: ${{ steps.publish.outputs.matrix }}
     steps:
       - name: Build tools
         run: |
           apt-get -q update
-          apt-get -q install -y --no-install-recommends git ca-certificates openssh-client \
+          apt-get -q install -y --no-install-recommends git ca-certificates openssh-client curl \
               build-essential cmake g++-mingw-w64-x86-64-posix python3 zip dpkg-dev nsis wine wine64
 
-      # >>> standard: checkout (with --object-format=sha256, see the header)
+      # >>> standard: checkout
       - name: Check out the revision
         # Plain git (actions/checkout needs Node, which build images lack).
         # Tags are fetched: package-version.sh derives versions from them.
@@ -83,7 +96,7 @@ jobs:
           SHA: ${{ forgejo.sha }}
         run: |
           set -euo pipefail
-          git init -q --object-format=sha256 .
+          git init -q .
           git remote add origin "$URL"
           git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
           git checkout -q --detach "$SHA"
@@ -124,7 +137,7 @@ jobs:
         env:
           REF: ${{ forgejo.ref }}
           REF_TYPE: ${{ forgejo.ref_type }}
-          DEB_VERSION: ${{ steps.version.outputs.version }}
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
           UPSTREAM: ${{ steps.version.outputs.upstream }}
         run: |
           set -euo pipefail
@@ -132,13 +145,19 @@ jobs:
             out=$(ci/version.sh "$REF")
             version=$(sed -n 's/^version=//p' <<< "$out")
             deb_version=$(sed -n 's/^deb_version=//p' <<< "$out")
-            if [ "$deb_version" != "$DEB_VERSION" ]; then
-              echo "ci/version.sh says $deb_version, package-version.sh says $DEB_VERSION" >&2; exit 1
+            prerelease=$(sed -n 's/^prerelease=//p' <<< "$out")
+            channel=$(sed -n 's/^channel=//p' <<< "$out")
+            if [ "$deb_version" != "$PACKAGE_VERSION" ]; then
+              echo "ci/version.sh says $deb_version, package-version.sh says $PACKAGE_VERSION" >&2; exit 1
             fi
           else
             version=$UPSTREAM
+            prerelease=false
+            channel=staging
           fi
           echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" | tee -a "$GITHUB_OUTPUT"
+          echo "channel=$channel" | tee -a "$GITHUB_OUTPUT"
 
       # Builds and tests both plugins (Linux protocol and codec tests), then the .debs, the
       # Windows installers and the source zips, into out/release/. SOURCE_DATE_EPOCH comes from
@@ -191,6 +210,27 @@ jobs:
           echo "matrix=$("$HL_TOOLS/scripts/resolve-targets.sh" json "$PACKAGE_DISTS")" >> "$GITHUB_OUTPUT"
       # <<< standard
 
+      # Every file of the release: both installers, both .debs, both source zips, SHA256SUMS.
+      # A vX.Y.Z-staging tag gives a pre-release. "~" in its .deb names becomes "." (as GitHub
+      # would do), since some tools mishandle "~" in URLs; the APT repository keeps the real name.
+      - name: Forgejo release
+        if: forgejo.ref_type == 'tag'
+        env:
+          FORGEJO_TOKEN: ${{ forgejo.token }}
+          FORGEJO_API: ${{ forgejo.server_url }}/api/v1
+          FORGEJO_REPO: ${{ forgejo.repository }}
+          TAG: ${{ forgejo.ref_name }}
+          VERSION: ${{ steps.plugin.outputs.version }}
+          PRERELEASE: ${{ steps.plugin.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          rm -rf out/forgejo-release && cp -r out/release out/forgejo-release
+          cd out/forgejo-release
+          for f in *~*; do [ -e "$f" ] && mv -- "$f" "${f//\~/.}"; done
+          sed -i 's/~/./g' SHA256SUMS
+          sha256sum -c SHA256SUMS
+          ../../ci/forgejo-release.sh "$TAG" "RedDV codec plugins $VERSION" ../release-notes.md "$PRERELEASE" ./*
+
   # >>> standard: verify staging
   # Installs what was just published, from the staging repository, on a
   # clean container of every target distribution: upgrade from the current
@@ -238,3 +278,40 @@ jobs:
           # shellcheck disable=SC2086
           "$HL_TOOLS/scripts/test-install.sh" --repo --upgrade-from production --purge $PACKAGES
   # <<< standard
+
+  # vX.Y.Z tags only, once every distribution installed the packages from staging: copy them,
+  # unchanged, from staging to production.
+  promote-production:
+    needs: [package, verify-staging]
+    if: needs.package.outputs.channel == 'production' && needs.package.outputs.packages != ''
+    runs-on: docker
+    container:
+      image: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    timeout-minutes: 30
+    steps:
+      - name: Tools
+        run: |
+          apt-get -q update
+          apt-get -q install -y --no-install-recommends git ca-certificates openssh-client
+      - name: Get the publishing tooling
+        env:
+          TOKEN: ${{ secrets.PUBLISHING_TOOLS_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init -q "$HL_TOOLS"
+          git -C "$HL_TOOLS" -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$HL_TOOLS_URL" "refs/tags/$HL_TOOLS_REF"
+          got=$(git -C "$HL_TOOLS" rev-parse 'FETCH_HEAD^{commit}')
+          if [ "$got" != "$HL_TOOLS_COMMIT" ]; then
+            echo "publishing tooling $HL_TOOLS_REF is commit $got, expected $HL_TOOLS_COMMIT: refusing to run it" >&2
+            exit 1
+          fi
+          git -C "$HL_TOOLS" checkout -q FETCH_HEAD
+      - name: Promote to production
+        env:
+          HL_APT_SSH_KEY: ${{ secrets.PACKAGES_RELEASE_KEY }}
+          PACKAGES: ${{ needs.package.outputs.packages }}
+        run: |
+          set -euo pipefail
+          # Exactly what the publish step put in staging: "name=version name=version"
+          read -r -a pkgs <<< "$PACKAGES"
+          "$HL_TOOLS/scripts/publish.sh" promote --dists "$PACKAGE_DISTS" "${pkgs[@]}"

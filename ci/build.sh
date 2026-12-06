@@ -3,7 +3,7 @@
 # build.sh: builds, tests and packages both plugins for CI, in the Debian 13 build container.
 #
 # Usage: ci/build.sh                                        (version from the VERSION file)
-#        VERSION=1.1.0-rc1 DEB_VERSION=1.1.0~rc1-1 ci/build.sh   (a release; see ci/version.sh)
+#        VERSION=1.0.1-staging DEB_VERSION=1.0.1~staging-1 ci/build.sh   (a tag; see ci/version.sh)
 #
 # For each plugin: runs the Linux tests, then builds the Debian package, the Windows installer
 # and the complete-source zip. Results:

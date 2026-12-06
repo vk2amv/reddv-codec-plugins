@@ -2,14 +2,15 @@
 # Harvey Labs APT: promote a release of both plugins from staging to PRODUCTION.
 # From templates/forgejo/promote.yml of the publishing tooling (v1.0.0).
 #
-# Run manually (Actions > Promote to production > Run workflow) after the release's staging
-# packages have been tested. The exact staging files are copied to production: nothing is
-# rebuilt or re-uploaded. Leave dry run on first and check the plan.
+# A vX.Y.Z tag already promotes its packages automatically (packages.yml, promote-production).
+# Run this by hand (Actions > Promote to production > Run workflow) only when that didn't
+# happen, for example after a failed promote job. The exact staging files are copied to
+# production: nothing is rebuilt or re-uploaded. Leave dry run on first and check the plan.
 #
 # Needs (HARVEY-LABS-APT-PUBLISHING.md §10, §17):
 #   secrets.PUBLISHING_TOOLS_TOKEN   read-only token for the publishing tooling repository
-#   secrets.PACKAGES_RELEASE_KEY     the release publisher key (publish + promote, production).
-#                                    Used only here.
+#   secrets.PACKAGES_RELEASE_KEY     the release publisher key (publish + promote, production),
+#                                    also used by packages.yml's promote-production job.
 # Anyone who can run workflows in this repository can run this one: keep write access to the
 # repository to the people allowed to release.
 name: Promote to production
@@ -18,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release tag to promote (e.g. v1.0.0 or v1.1.0-rc2)'
+        description: 'Release tag to promote (e.g. v1.0.1)'
         required: true
       revision:
         description: 'Debian revision that was published'
