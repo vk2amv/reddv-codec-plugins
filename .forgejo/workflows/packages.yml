@@ -36,7 +36,10 @@
 #   people allowed to release may have write access to this repository (§18).
 # - verify-staging removes Ubuntu's dpkg exclusion of /usr/share/doc first. Otherwise
 #   test-install.sh's dpkg --verify fails there for any package shipping a copyright file.
-# Everything else marked "standard" is unchanged. The second is a tooling issue to raise
+# - the publish step's package list uses `[ -e "$f" ] || continue`. The template's
+#   `[ -e "$f" ] && echo` makes the loop fail under pipefail when there are no _all.deb
+#   packages, failing the step after a successful publish.
+# Everything else marked "standard" is unchanged. The last two are tooling issues to raise
 # upstream.
 name: Packages
 
@@ -205,7 +208,7 @@ jobs:
           "$HL_TOOLS/scripts/publish.sh" publish --channel staging --dists "$PACKAGE_DISTS" dist/
           # For the verification job: what was published, and where
           arch=$(dpkg --print-architecture)
-          pkgs=$(for f in dist/*_"$arch".deb dist/*_all.deb; do [ -e "$f" ] && echo "$(dpkg-deb -f "$f" Package)=$(dpkg-deb -f "$f" Version)"; done | sort -u | paste -sd' ')
+          pkgs=$(for f in dist/*_"$arch".deb dist/*_all.deb; do [ -e "$f" ] || continue; echo "$(dpkg-deb -f "$f" Package)=$(dpkg-deb -f "$f" Version)"; done | sort -u | paste -sd' ')
           echo "packages=$pkgs" >> "$GITHUB_OUTPUT"
           echo "matrix=$("$HL_TOOLS/scripts/resolve-targets.sh" json "$PACKAGE_DISTS")" >> "$GITHUB_OUTPUT"
       # <<< standard
